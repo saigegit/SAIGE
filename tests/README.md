@@ -1,0 +1,35 @@
+# SAIGE numerical tests
+
+Run after every change to the code, before a release or a pull request:
+
+```
+R CMD INSTALL .                      # the tests use the *installed* package
+Rscript tests/run_all.R              # all tests, about 2-3 minutes; --quick skips the two slowest
+```
+
+Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed).
+CI (`.github/workflows/tests.yml`) runs the same command on every push and pull request.
+
+| Test | What it checks |
+|---|---|
+| `test_oracle_nosparse.R` | Step 2 variance, score statistic and p-value (no sparse GRM, `--is_noadjCov=FALSE`) against an independent dense calculation in R, binary and quantitative. |
+| `test_fast_test_auto.R` | `--is_fastTest` is turned on automatically without a sparse GRM, equals the explicit run, and screened variants equal the full covariate-adjusted test. |
+| `test_sparse_grm_symmetric.R` | Step 2 with `--sparseGRMFile` uses the full symmetric GRM (variance vs exact dense reference). |
+| `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
+| `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
+| `test_reference_values.R` | Fifteen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based test; null and simulated-signal data) against stored results in `tests/reference/`. |
+
+## When a test fails
+
+The failing line says which quantity moved and by how much. If the change was **intended** to alter
+results, regenerate the stored results with `Rscript tests/make_reference.R`, review the diff of
+`tests/reference/*.tsv`, and describe the change in `NEWS.md`. Otherwise the change has a bug.
+
+Tolerances: relative 1e-4 on BETA, SE, Tstat and variance, 1e-4 on -log10 p, to allow for BLAS and
+platform differences. The dense-oracle and symmetric-GRM tests have their own, tighter, tolerances.
+
+## Adding a test
+
+Source `tests/helpers.R` (shared paths, `step1()`, `step2()`, `expect()`, `finish()`), add the file to
+`tests/run_all.R`, and list it in the table above. Use only the bundled example data. Never commit
+results from real data (see the project rules on data privacy).

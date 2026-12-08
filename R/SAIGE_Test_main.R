@@ -334,6 +334,13 @@ SPAGMMATtest = function(bgenFile = "",
 #time_6 = proc.time()
 
 
+    if(!isSparseGRM & is_noadjCov & !is_fastTest){
+        # Without a sparse GRM the no-adjustment score test is only a screen: variants with
+        # p < pval_cutoff_for_fastTest must be re-tested with the full covariate-adjusted test.
+        is_fastTest = TRUE
+        cat("isSparseGRM is FALSE and is_noadjCov is TRUE, so is_fastTest is set to TRUE.\n")
+    }
+
     if(is_fastTest){
       if(!file.exists(varianceRatioFile)){
          is_fastTest = FALSE

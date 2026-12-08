@@ -9,15 +9,14 @@ This release fixes three bugs that can give wrong step 1 / step 2 results. Pleas
 | 2 | Only half of the sparse GRM used | step 2 with `--sparseGRMFile` (single-variant and set-based tests) | verified on 1.5.2; the same code is in v1.3.3 and the loader in v1.0.0, so earlier versions are very likely affected (not tested) | this release |
 | 3 | Uninitialised variable in the step 1 PLINK genotype packing | step 1 (full GRM and variance ratio markers), PLINK input | present since v1.0.0 (source inspection) | #208 |
 
-## Changed default: `--is_noadjCov` is now `FALSE` on the command line
+## Changed behaviour: `is_fastTest` is switched on automatically without a sparse GRM
 
-`extdata/step2_SPAtests.R` now defaults to `--is_noadjCov=FALSE`, matching the R function
-`SPAGMMATtest()` (which already defaulted to `FALSE`). With `FALSE`, covariates are regressed out of
-each genotype (slower, no shortcut). `--is_noadjCov=TRUE` is the faster path and is correct again in
-this release (see below). Consequence: `--is_fastTest=TRUE` without `--sparseGRMFile` now also needs
-`--is_noadjCov=TRUE`; otherwise step 2 prints a message and turns `is_fastTest` off (the message is now only printed when
-`--is_fastTest=TRUE` was requested). Results can
-differ slightly from `--is_noadjCov=TRUE` (up to ~0.02 in -log10 p in our tests).
+With no `--sparseGRMFile` and `--is_noadjCov=TRUE` (the command-line default), step 2 now sets
+`is_fastTest=TRUE`. The no-adjustment score test is used as a screen, and variants with
+p < `pval_cutoff_for_fastTest` (0.05) are re-tested with the full covariate-adjusted test, so
+significant results no longer come from the no-adjustment shortcut. For binary traits, variants with
+MAC <= `--max_MAC_for_ER` keep their exact-test p-values. Step 2 prints a message when this happens.
+Runs with `--sparseGRMFile`, or with `--is_noadjCov=FALSE`, are unchanged.
 
 ## Bug fix 1: wrong p-values, BETA and SE with `--is_noadjCov=TRUE` when ALT is the major allele
 

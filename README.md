@@ -4,6 +4,29 @@ HERE we are maintaining an newly improved stable version of SAIGE and SAIGE-GENE
 Please find the https://saigegit.github.io/SAIGE-doc/ for documentation.
 
 
+## Step 2: choosing `--sparseGRMFile`, `--is_fastTest` and `--is_noadjCov`
+
+What step 2 does for single-variant tests, by option combination:
+
+| `--sparseGRMFile` | `--is_fastTest` | `--is_noadjCov` | What is run |
+|---|---|---|---|
+| not given | any (set to `TRUE` automatically) | `TRUE` (default) | Fast score test without covariate adjustment for every variant, then variants with p < 0.05 (`pval_cutoff_for_fastTest`) are re-tested with the full covariate-adjusted test. For binary traits, variants with MAC <= `--max_MAC_for_ER` use the exact test and are not re-tested. |
+| not given | ignored (a message is printed) | `FALSE` | Full covariate-adjusted test for every variant. |
+| given | `FALSE` (default) | any | Test with the sparse GRM for every variant (relatedness is modelled). `--is_noadjCov` has no effect. |
+| given | `TRUE` | `TRUE` or `FALSE` | First pass without the GRM (no-adjustment score test if `--is_noadjCov=TRUE`, otherwise the covariate-adjusted test); variants with p < `--pval_cutoff_for_fastTest` are re-tested with the sparse GRM. Needs the variance ratios without GRM from step 1 (re-run step 1 with `--skipModelFitting=TRUE` if they are missing). |
+
+Suggested use:
+
+- **Related samples:** give `--sparseGRMFile` (and its sample ID file) so that relatedness is modelled in the tests.
+  For large data sets add `--is_fastTest=TRUE`; it skips the sparse-GRM test for variants that are clearly not significant.
+- **Unrelated samples, or no sparse GRM available:** the defaults (`--is_noadjCov=TRUE`, no `--is_fastTest`) are fine.
+- Use `--is_noadjCov=FALSE` only when you want the full covariate-adjusted test for every variant
+  and are not using `--is_fastTest`.
+- `--is_fastTest` is also switched off for conditional analysis, when no variance ratio file is found, and when
+  `--pval_cutoff_for_fastTest=0`.
+
+Set-based (region) tests with a sparse GRM always use the sparse GRM.
+
 SAIGE is an R package developed with Rcpp for genome-wide association tests in large-scale data sets and biobanks. The method
 
 - accounts for sample relatedness based on the generalized mixed models
