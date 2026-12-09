@@ -5,7 +5,7 @@
 # --quick skips the slowest tests (reference values and the allele-swap VCF test).
 a <- commandArgs(trailingOnly = TRUE); quick <- "--quick" %in% a
 repo <- normalizePath(".")
-tests <- c("test_oracle_nosparse.R", "test_fast_test_auto.R", "test_sparse_grm_symmetric.R", "test_conditional_phi.R", "test_signal.R",
+tests <- c("test_oracle_nosparse.R", "test_fast_test_auto.R", "test_sparse_grm_symmetric.R", "test_conditional_phi.R", "test_oracle_conditional.R", "test_signal.R",
            if (!quick) c("test_allele_swap.R", "test_reference_values.R"))
 status <- sapply(tests, function(t) {
   cat("\n=== ", t, " ===\n", sep = ""); t0 <- Sys.time()
