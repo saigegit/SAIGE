@@ -615,7 +615,7 @@ SAIGE.Region = function(mu,
                         adjCondTemp = G1tilde_P_G2tilde_Mat_scaled %*% outList$VarInvMat_G2_cond_scaled
                         VarMatAdjCond = adjCondTemp %*% t(G1tilde_P_G2tilde_Mat_scaled)
                         TstatAdjCond = adjCondTemp %*% (outList$Tstat_G2_cond * outList$G2_Weight_cond)
-                        Phi_cond = re_phi$val - diag(VarMatAdjCond)
+                        Phi_cond = get_Phi_cond(re_phi$val, VarMatAdjCond)
                         Score_cond = Score - TstatAdjCond
                         
                       } else {
@@ -920,7 +920,7 @@ SAIGE.Region = function(mu,
                             adjCondTemp = G1tilde_P_G2tilde_Mat_scaled %*% outList$VarInvMat_G2_cond_scaled
                             VarMatAdjCond = adjCondTemp %*% t(G1tilde_P_G2tilde_Mat_scaled)
                             TstatAdjCond = adjCondTemp %*% (outList$Tstat_G2_cond * outList$G2_Weight_cond)
-                            Phi_cond = re_phi$val - diag(VarMatAdjCond)
+                            Phi_cond = get_Phi_cond(re_phi$val, VarMatAdjCond)
                             Score_cond = Score - TstatAdjCond
                             
                           } else {

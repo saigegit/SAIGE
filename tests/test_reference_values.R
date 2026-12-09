@@ -7,7 +7,7 @@
 source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), "helpers.R"))
 source(file.path(repo, "tests", "reference_cases.R"))
 res <- run_reference_cases()
-pcols <- c("p.value", "Pvalue", "Pvalue_Burden", "Pvalue_SKAT")
+pcols <- c("p.value", "Pvalue", "Pvalue_Burden", "Pvalue_SKAT", "Pvalue_cond", "Pvalue_Burden_cond", "Pvalue_SKAT_cond")
 for (n in names(res)) {
   f <- file.path(repo, "tests", "reference", paste0(n, ".tsv"))
   if (!file.exists(f)) { expect(n, FALSE, "no reference file; run tests/make_reference.R"); next }

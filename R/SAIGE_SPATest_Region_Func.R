@@ -317,6 +317,16 @@ get_newPhi_scaleFactor_traitType = function(q.sum, mu.a, g.sum, p.new, Score, Ph
 
 
 
+# Conditional covariance matrix of the region score statistics (binary / survival traits):
+# the full m x m matrix VarMatAdjCond is subtracted from Phi (not only its diagonal, which would
+# recycle down the columns and make Phi_cond asymmetric).
+get_Phi_cond = function(Phi, VarMatAdjCond){
+        Phi = as.matrix(Phi)
+        stopifnot(all(dim(Phi) == dim(VarMatAdjCond)))
+        Phi - VarMatAdjCond
+}
+
+
 get_SKAT_pvalue = function(Score, Phi, r.corr, regionTestType){
 
 		out_SKAT_List = try(SKAT:::Met_SKAT_Get_Pvalue(Score = Score,

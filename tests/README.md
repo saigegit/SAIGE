@@ -15,9 +15,10 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_oracle_nosparse.R` | Step 2 variance, score statistic and p-value (no sparse GRM, `--is_noadjCov=FALSE`) against an independent dense calculation in R, binary and quantitative. |
 | `test_fast_test_auto.R` | `--is_fastTest` is turned on automatically without a sparse GRM, equals the explicit run, and screened variants equal the full covariate-adjusted test. |
 | `test_sparse_grm_symmetric.R` | Step 2 with `--sparseGRMFile` uses the full symmetric GRM (variance vs exact dense reference). |
+| `test_conditional_phi.R` | Conditional set-based tests, binary/survival: `Phi_cond = Phi - VarMatAdjCond` is the full symmetric, PSD Schur complement (checked against an independent dense calculation; the old `diag()` formula fails it). The conditional set-based cases in `test_reference_values.R` cover the whole path. |
 | `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
 | `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
-| `test_reference_values.R` | Fifteen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based test; null and simulated-signal data) against stored results in `tests/reference/`. |
+| `test_reference_values.R` | Seventeen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based and conditional set-based tests; null and simulated-signal data) against stored results in `tests/reference/`. |
 
 ## When a test fails
 
