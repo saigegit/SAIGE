@@ -1,6 +1,59 @@
+# SAIGE 1.5.4 (unreleased)
+
+Two changes to step 2 and one bug fix. Release 1.5.3 (below) is unchanged.
+
+| # | Change | Where | Affected versions |
+|---|--------|-------|-------------------|
+| 1 | `--is_noadjCov` is `TRUE` again on the command line, and `is_fastTest` is switched on automatically without a sparse GRM | step 2, single-variant tests without `--sparseGRMFile` | behaviour change relative to 1.5.3 |
+| 2 | Wrong conditional covariance matrix, conditional p-values too small | step 2 `--condition` with `--groupFile`, binary and survival traits | present since v1.0.0 (source inspection; verified on the current code); reported by a user |
+
+## Changed default and behaviour: `--is_noadjCov=TRUE` again, and `is_fastTest` is switched on automatically without a sparse GRM
+
+In 1.5.3 the command-line default became `--is_noadjCov=FALSE` and `--is_fastTest=TRUE` without a sparse GRM needed
+`--is_noadjCov=TRUE`. This release sets the command-line default back to `--is_noadjCov=TRUE` (the R function
+`SPAGMMATtest()` still defaults to `FALSE`).
+
+With no `--sparseGRMFile` and `--is_noadjCov=TRUE`, step 2 now sets `is_fastTest=TRUE` (when a variance ratio file is
+given and `pval_cutoff_for_fastTest` > 0). The no-adjustment score test is used as a screen, and variants with
+p < `pval_cutoff_for_fastTest` (0.05) are re-tested with the full covariate-adjusted test, so significant results no
+longer come from the no-adjustment shortcut. For binary traits, variants with MAC <= `--max_MAC_for_ER` keep their
+exact-test p-values. Step 2 prints a message when this happens. Runs with `--sparseGRMFile`, with `--is_noadjCov=FALSE`
+and set-based tests are not changed by this. See the README for how `--sparseGRMFile`, `--is_fastTest` and
+`--is_noadjCov` combine.
+
+In simulated data (1,000 and 20,000 samples) the new default agrees with the full covariate-adjusted test to within 0.0005
+(20,000 samples) or 0.02 (1,000 samples) in -log10 p, with no change in calls at p < 0.05 or p < 5e-8 apart from one variant per trait at the 0.05
+boundary at 1,000 samples, and it was not measurably slower than the no-adjustment test alone.
+
+## Bug fix: wrong conditional covariance matrix in conditional set-based tests (binary and survival traits)
+
+**Affected:** step 2 set-based (region/gene) tests run with `--condition`, for **binary and survival
+traits**. Quantitative traits, unconditional tests and single-variant conditional tests use a different
+code path and are not affected. The code has been there since v1.0.0 (source inspection); we verified the
+effect on the current code.
+
+For binary and survival traits the conditional covariance matrix of the region score statistics was
+computed as `Phi_cond = Phi - diag(VarMatAdjCond)`. `Phi` is an m x m matrix and `diag()` returns a vector
+of length m, which R recycles down the columns, so the diagonal entry of row i was subtracted from the whole
+of row i. The result is not symmetric and is not the conditional covariance. The diagonal is correct, so
+`BETA_Burden_cond` and `SE_Burden_cond` are unaffected, but the off-diagonal entries are wrong, and so are
+`Pvalue_cond`, `Pvalue_Burden_cond` and `Pvalue_SKAT_cond`. In some regions the matrix is bad enough that the
+SKAT code returns `NaN`; in others the p-values are only wrong. For the Burden test the error is in one direction:
+the conditional variance is underestimated, so conditional p-values were too small, and a signal could wrongly look
+independent of the conditioning variants. In our simulated example (binary trait, 14 sets) the
+conditional Burden p-value changed by up to 15% (relative) after the fix.
+
+Fix: `Phi_cond = Phi - VarMatAdjCond` (the full matrix), now in one helper, `get_Phi_cond()`. This matches
+the quantitative-trait code path, which already subtracted the full matrix.
+
+**Who should re-run:** conditional set-based tests for binary and survival traits from earlier versions.
+Unconditional results (`Pvalue`, `Pvalue_Burden`, `Pvalue_SKAT`) are unchanged.
+
+Reported by a user whose conditional group tests returned `NaN` p-values.
+
 # SAIGE 1.5.3 (2026-11-17)
 
-This release fixes four bugs that can give wrong step 1 / step 2 results. Please read the
+This release fixes three bugs that can give wrong step 1 / step 2 results. Please read the
 "who is affected" notes below.
 
 | # | Bug | Where | Affected versions | Reported |
@@ -8,16 +61,16 @@ This release fixes four bugs that can give wrong step 1 / step 2 results. Please
 | 1 | Too-large p-values and shrunken BETA/SE at variants where ALT is the major allele | step 2, `--is_noadjCov=TRUE` (no sparse GRM, or `--is_fastTest=TRUE`) | 1.4.5 - 1.5.2 | #197, #206 |
 | 2 | Only half of the sparse GRM used | step 2 with `--sparseGRMFile` (single-variant and set-based tests) | verified on 1.5.2; the same code is in v1.3.3 and the loader in v1.0.0, so earlier versions are very likely affected (not tested) | this release |
 | 3 | Uninitialised variable in the step 1 PLINK genotype packing | step 1 (full GRM and variance ratio markers), PLINK input | present since v1.0.0 (source inspection) | #208 |
-| 4 | Wrong conditional covariance matrix for conditional set-based tests | step 2 `--condition` with `--groupFile`, binary and survival traits | present since v1.0.0 (source inspection; verified on the current code) | user report |
 
-## Changed behaviour: `is_fastTest` is switched on automatically without a sparse GRM
+## Changed default: `--is_noadjCov` is now `FALSE` on the command line
 
-With no `--sparseGRMFile` and `--is_noadjCov=TRUE` (the command-line default), step 2 now sets
-`is_fastTest=TRUE`. The no-adjustment score test is used as a screen, and variants with
-p < `pval_cutoff_for_fastTest` (0.05) are re-tested with the full covariate-adjusted test, so
-significant results no longer come from the no-adjustment shortcut. For binary traits, variants with
-MAC <= `--max_MAC_for_ER` keep their exact-test p-values. Step 2 prints a message when this happens.
-Runs with `--sparseGRMFile`, or with `--is_noadjCov=FALSE`, are unchanged.
+`extdata/step2_SPAtests.R` now defaults to `--is_noadjCov=FALSE`, matching the R function
+`SPAGMMATtest()` (which already defaulted to `FALSE`). With `FALSE`, covariates are regressed out of
+each genotype (slower, no shortcut). `--is_noadjCov=TRUE` is the faster path and is correct again in
+this release (see below). Consequence: `--is_fastTest=TRUE` without `--sparseGRMFile` now also needs
+`--is_noadjCov=TRUE`; otherwise step 2 prints a message and turns `is_fastTest` off (the message is now only printed when
+`--is_fastTest=TRUE` was requested). Results can
+differ slightly from `--is_noadjCov=TRUE` (up to ~0.02 in -log10 p in our tests).
 
 ## Bug fix 1: wrong p-values, BETA and SE with `--is_noadjCov=TRUE` when ALT is the major allele
 
@@ -88,27 +141,3 @@ locals with junk; without the fix they differ from the fixed result and between 
 **Who should re-run:** results from step 1 with PLINK input may change slightly; re-fitting the null
 model with 1.5.3 is recommended for studies where the variance ratios matter (for example rare
 variants, categorical variance ratios).
-
-## Bug fix 4: wrong conditional covariance matrix in conditional set-based tests (binary and survival traits)
-
-**Affected:** step 2 set-based (region/gene) tests run with `--condition`, for **binary and survival
-traits**. Quantitative traits, unconditional tests and single-variant conditional tests use a different
-code path and are not affected. The code has been there since v1.0.0 (source inspection); we verified the
-effect on the current code.
-
-For binary and survival traits the conditional covariance matrix of the region score statistics was
-computed as `Phi_cond = Phi - diag(VarMatAdjCond)`. `Phi` is an m x m matrix and `diag()` returns a vector
-of length m, which R recycles down the columns, so the diagonal entry of row i was subtracted from the whole
-of row i. The result is not symmetric and is not the conditional covariance. The diagonal is correct, so
-`BETA_Burden_cond` and `SE_Burden_cond` are unaffected, but the off-diagonal entries are wrong, and so are
-`Pvalue_cond`, `Pvalue_Burden_cond` and `Pvalue_SKAT_cond`. In some regions the matrix is bad enough that the
-SKAT code returns `NaN`; in others the p-values are only wrong. In our simulated example (binary trait, 14 sets) the
-conditional Burden p-value changed by up to 15% (relative) after the fix.
-
-Fix: `Phi_cond = Phi - VarMatAdjCond` (the full matrix), now in one helper, `get_Phi_cond()`. This matches
-the quantitative-trait code path, which already subtracted the full matrix.
-
-**Who should re-run:** conditional set-based tests for binary and survival traits from earlier versions.
-Unconditional results (`Pvalue`, `Pvalue_Burden`, `Pvalue_SKAT`) are unchanged.
-
-Reported by a user whose conditional group tests returned `NaN` p-values.
