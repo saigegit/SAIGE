@@ -1,4 +1,4 @@
-# SAIGE 1.5.4 (unreleased)
+# SAIGE 1.5.4 (2026-12-10)
 
 Two changes to step 2 and one bug fix. Release 1.5.3 (below) is unchanged.
 
