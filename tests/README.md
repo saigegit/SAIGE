@@ -16,6 +16,8 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_fast_test_auto.R` | `--is_fastTest` is turned on automatically without a sparse GRM, equals the explicit run, and screened variants equal the full covariate-adjusted test. |
 | `test_sparse_grm_symmetric.R` | Step 2 with `--sparseGRMFile` uses the full symmetric GRM (variance vs exact dense reference). |
 | `test_oracle_conditional.R` | Single-variant conditional analysis (`--condition`, no sparse GRM), binary and quantitative, against a dense calculation of the conditional score and variance (`T1 - V12 V22^-1 T2`, `V11 - V12 V22^-1 V21`). Exact agreement with `--is_noadjCov=FALSE`; with the default no-adjustment test the shifts caused by conditioning agree. |
+| `test_oracle_conditional_sparse.R` | The same conditional check with the sparse GRM (dense `P` from the sparse `Sigma`), binary and quantitative, including rare variants (MAC 2-19, exact-test path) for the binary trait. Agreement to the solver tolerance (about 1%). |
+| `test_oracle_conditional_region.R` | Set-based conditional test with the sparse GRM (quantitative): conditional Burden p-value, BETA, SE and SKAT p-value against a dense calculation of `Score_c` and the full `Phi_c`. |
 | `test_conditional_phi.R` | Conditional set-based tests, binary/survival: `Phi_cond = Phi - VarMatAdjCond` is the full symmetric, PSD Schur complement (checked against an independent dense calculation; the old `diag()` formula fails it). The conditional set-based cases in `test_reference_values.R` cover the whole path. |
 | `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
 | `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
@@ -34,4 +36,4 @@ platform differences. The dense-oracle and symmetric-GRM tests have their own, t
 
 Source `tests/helpers.R` (shared paths, `step1()`, `step2()`, `expect()`, `finish()`), add the file to
 `tests/run_all.R`, and list it in the table above. Use only the bundled example data. Never commit
-results from real data (see the project rules on data privacy).
+results from real or patient-level data: the tests and the stored reference values must come from the bundled example data and simulated phenotypes only.
