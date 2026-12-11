@@ -80,11 +80,11 @@ oracle_nosparse <- function(prefix, r, trait, vcf = vcf_file) {
 }
 
 # Simulated phenotypes WITH signal, built from the bundled genotypes/covariates (no real data).
-# Quantitative: bundled y_quantitative + effects; binary: Bernoulli(logistic(a0 + 0.3 x1 + effects)), a0 set for 10% prevalence.
+# Quantitative: bundled y_quantitative + effects; binary: Bernoulli(logistic(a0 + 0.3 x1 + effects)), a0 set for the requested prevalence (default 10%).
 # Effects: four single causal variants (allele counts nearest 900, 250, 100, 25; effect = target z * approximate SE)
 # and a rare-variant burden effect on the missense/lof variants of GENE1 with 1 <= AC <= 20.
 # Returns the pheno file path plus the truth (single causal POS/effects and the rare-burden variants).
-sim_signal <- function(path = file.path(tmpdir, "pheno_signal.txt"), seed = 20261123) {
+sim_signal <- function(path = file.path(tmpdir, "pheno_signal.txt"), seed = 20261123, prevalence = 0.1) {
   d <- read.table(pheno_file, header = TRUE, stringsAsFactors = FALSE)
   v <- read_vcf_dosage(); ids <- as.character(d$IID)
   G <- sapply(v$POS, function(p) as.numeric(dosage(unlist(v[as.integer(v$POS) == p, ][1, ids])))); colnames(G) <- v$POS
@@ -103,7 +103,7 @@ sim_signal <- function(path = file.path(tmpdir, "pheno_signal.txt"), seed = 2026
   set.seed(seed)
   yq <- d$y_quantitative + as.numeric(G[, pick] %*% b_q) + 1.2 * burden
   rest <- 0.3 * d$x1 + as.numeric(G[, pick] %*% b_b) + 1.5 * burden
-  a0 <- uniroot(function(a) mean(plogis(a + rest)) - 0.1, c(-15, 5))$root   # prevalence 10%
+  a0 <- uniroot(function(a) mean(plogis(a + rest)) - prevalence, c(-15, 5))$root   # default prevalence 10%
   lp <- a0 + rest
   yb <- rbinom(length(lp), 1, plogis(lp))
   write.table(data.frame(IID = d$IID, x1 = d$x1, x2 = d$x2, y_binary = yb, y_quantitative = yq),
