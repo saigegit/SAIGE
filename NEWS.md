@@ -36,12 +36,14 @@ For binary and survival traits the conditional covariance matrix of the region s
 computed as `Phi_cond = Phi - diag(VarMatAdjCond)`. `Phi` is an m x m matrix and `diag()` returns a vector
 of length m, which R recycles down the columns, so the diagonal entry of row i was subtracted from the whole
 of row i. The result is not symmetric and is not the conditional covariance. The diagonal is correct, so
-`BETA_Burden_cond` and `SE_Burden_cond` are unaffected, but the off-diagonal entries are wrong, and so are
-`Pvalue_cond`, `Pvalue_Burden_cond` and `Pvalue_SKAT_cond`. In some regions the matrix is bad enough that the
-SKAT code returns `NaN`; in others the p-values are only wrong. For the Burden test the error is in one direction:
-the conditional variance is underestimated, so conditional p-values were too small, and a signal could wrongly look
-independent of the conditioning variants. In our simulated example (binary trait, 14 sets) the
-conditional Burden p-value changed by up to 15% (relative) after the fix.
+`BETA_Burden_cond` is unaffected, but the off-diagonal entries are wrong, and so are `Pvalue_cond`,
+`Pvalue_Burden_cond` and `Pvalue_SKAT_cond`. `SE_Burden_cond` is computed from `BETA_Burden_cond` and the Burden
+p-value (`|BETA / qnorm(p / 2)|`), so it is wrong whenever that p-value is. In some regions the matrix is bad enough
+that the SKAT code returns `NaN`; in others the p-values are only wrong. For the Burden test the error is in one
+direction: the conditional variance is underestimated, so conditional p-values were too small, `SE_Burden_cond` was too
+small, and a signal could wrongly look independent of the conditioning variants. In our simulated example (binary
+trait, 14 sets) the conditional Burden p-value changed by up to 15% (relative) after the fix. In a region that contains
+its own conditioning variants the old matrix gave `Pvalue_Burden_cond` and `SE_Burden_cond` of exactly 0.
 
 Fix: `Phi_cond = Phi - VarMatAdjCond` (the full matrix), now in one helper, `get_Phi_cond()`. This matches
 the quantitative-trait code path, which already subtracted the full matrix.
