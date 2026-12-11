@@ -120,8 +120,9 @@ after. On the bundled binary example the effect was small (about 1% in the varia
 impact depends on the trait and on how related the cohort is.
 
 **Who should re-run:** anyone who ran step 2 with `--sparseGRMFile` (including all set-based /
-SAIGE-GENE+ runs that use a sparse GRM). Step 1 does not need to be re-run for this bug. Step 1's own
-handling of the sparse GRM (`--useSparseGRMtoFitNULL`) was not examined for this release.
+SAIGE-GENE+ runs that use a sparse GRM). Step 1 does not need to be re-run for this bug: with
+`--useSparseGRMtoFitNULL` or `--useSparseGRMforVarRatio`, step 1 converts the sparse GRM to general
+storage before passing it to the fitting code, so both triangles are used.
 
 ## Bug fix 3: uninitialised variable in the step 1 PLINK genotype packing
 
