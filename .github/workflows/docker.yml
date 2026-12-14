@@ -1,0 +1,89 @@
+name: docker image
+
+# Builds wzhou88/saige:<version> from docker/Dockerfile, tests it, and pushes it to Docker Hub.
+#  * release published : build, test, push <version> and (unless it is a pre-release) latest
+#  * manual run        : build and test; push <version> only if "push" is ticked (never latest)
+#  * pull request      : build and test only, when the Docker files or this workflow change
+# The version is read from DESCRIPTION; a release tag must match it (v1.5.4 <-> Version: 1.5.4).
+# Pushing needs the repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a Docker Hub access token).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push the image to Docker Hub"
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "docker/**"
+      - "pixi.toml"
+      - ".github/workflows/docker.yml"
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: wzhou88/saige
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version and check it against the release tag
+        id: v
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          V=$(sed -n 's/^Version: *//p' DESCRIPTION)
+          [ -n "$V" ] || { echo "could not read Version from DESCRIPTION"; exit 1; }
+          if [ "$EVENT" = release ] && [ "${TAG#v}" != "$V" ]; then
+            echo "release tag '$TAG' does not match DESCRIPTION Version '$V'"; exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image
+        run: docker build -f docker/Dockerfile -t "$IMAGE:${{ steps.v.outputs.version }}" .
+
+      - name: Smoke test (installed version, command-line scripts)
+        run: |
+          V=${{ steps.v.outputs.version }}
+          got=$(docker run --rm "$IMAGE:$V" pixi run Rscript -e 'cat(as.character(packageVersion("SAIGE")))' | tail -1)
+          [ "$got" = "$V" ] || { echo "image has SAIGE '$got', expected '$V'"; exit 1; }
+          for s in step1_fitNULLGLMM.R step2_SPAtests.R step3_LDmat.R createSparseGRM.R; do
+            docker run --rm "$IMAGE:$V" "$s" --help > /dev/null
+          done
+
+      # The Dockerfile moves the command-line scripts to /usr/local/bin, but the tests call them in extdata/.
+      - name: Run the numerical tests inside the image
+        run: |
+          docker run --rm "$IMAGE:${{ steps.v.outputs.version }}" bash -c '
+            set -e
+            apt-get update -qq && apt-get install -y -qq tabix
+            cd /app
+            cp /usr/local/bin/step1_fitNULLGLMM.R /usr/local/bin/step2_SPAtests.R /usr/local/bin/step3_LDmat.R /usr/local/bin/createSparseGRM.R extdata/
+            pixi run Rscript tests/run_all.R'
+
+      - name: Push to Docker Hub
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.push)
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          V=${{ steps.v.outputs.version }}
+          if [ -z "$DOCKERHUB_USERNAME" ] || [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "Repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN are not set; not pushing."; exit 1
+          fi
+          echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+          docker push "$IMAGE:$V"
+          if [ "$EVENT" = release ] && [ "$PRERELEASE" != true ]; then
+            docker tag "$IMAGE:$V" "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          fi
