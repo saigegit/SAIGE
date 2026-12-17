@@ -2,13 +2,9 @@
 
 Unreleased changes since 1.5.4. The version number will be set at release.
 
-## Documentation: `tauInit` default for binary traits
+## Documentation: default `tauInit` for binary traits (#229)
 
-- Documentation: `tauInit` default for binary traits corrected to `1,0` (was documented as `1,0.5`); fixed 'inital' typo in step-1 log. No change to results.
-  The `tauInit` help in `fitNULLGLMM()`, `getNeff()` (`R/SAIGE_extractNeff.R`), `man/fitNULLGLMM.Rd` and the `--tauInit` help in
-  `extdata/step1_fitNULLGLMM.R` now say that the default `0,0` starts fitting at tau = `1,0` for both binary and
-  quantitative traits, and that tau[2] values below `tol` are set to 0 during fitting. The fitting code is unchanged.
-  See issue #229.
+The help for `fitNULLGLMM()` said that the default `tauInit=0,0` starts binary traits at tau = `1,0.5`. The code starts at `1,0`, as for quantitative traits, and this has not changed. The `fitNULLGLMM()` help and the `--tauInit` and `--tol` help in `step1_fitNULLGLMM.R` now say so, and explain that tau[2] estimates below `tol` are set to 0, which ends fitting. For binary and survival traits, the step 1 log line `inital tau is` is now spelled `initial tau is`; update any scripts that search for the old text. Results are unchanged.
 
 # SAIGE 1.5.4 (2026-12-10)
 

@@ -327,7 +327,7 @@ glmmkin.ai_PCG_Rcpp_Binary = function(bedFile, bimFile, famFile, Xorig, isCovari
     fixtau[1] = 1
   }
 
-  # tau[2] starts at 0 unless tauInit is set (most estimates are close to 0); use Get_Coef before getAIScore
+  # tau[2] starts at 0 unless tauInit[2] is nonzero (most estimates are close to 0); use Get_Coef before getAIScore
   q = 1
 
   if(tauInit[fixtau == 0] == 0){
@@ -873,7 +873,7 @@ solveSpMatrixUsingArma = function(sparseGRMtest){
 #' @param numMarkersForVarRatio integer (>0). Minimum number of markers to be used for estimating the variance ratio. By default, 30
 #' @param skipModelFitting logical.  Whether to skip fitting the null model and only calculating the variance ratio, By default, FALSE. If TURE, the model file ".rda" is needed 
 #' @param memoryChunk integer or float. The size (Gb) for each memory chunk. By default, 2
-#' @param tauInit vector of numbers, e.g. c(1,1). Initial values for tau. For binary traits, the first element is always set to 1. If tauInit is 0,0 (default), the initial tau vector is 1,0 for both binary and quantitative traits. During fitting, tau[2] values below \code{tol} are set to 0.
+#' @param tauInit vector of numbers, e.g. c(1,1). Initial values for tau. For binary and survival traits, the first element is always set to 1. If tauInit is 0,0 (default), the initial tau vector is 1,0 for all trait types. During fitting, a tau[2] estimate below \code{tol} is set to 0 and fitting stops; with the default start, tau[2] therefore stays at 0 unless the first update is at least \code{tol}.
 #' @param LOCO logical. Whether to apply the leave-one-chromosome-out (LOCO) option. By default, TRUE
 #' @param traceCVcutoff numeric. The threshold for coefficient of variation (CV) for the trace estimator to increase nrun. By default, 0.0025
 #' @param ratioCVcutoff numeric. The threshold for coefficient of variation (CV) for the variance ratio estimate. If ratioCV > ratioCVcutoff. numMarkersForVarRatio will be increased by 10. By default, 0.001 
