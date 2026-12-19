@@ -38,7 +38,7 @@ option_list <- list(
   make_option("--sampleIDColinphenoFile", type="character", default="IID",
     help="Required. Column name of sample IDs in the phenotype file, e.g. IID"),
   make_option("--tol", type="numeric", default=0.02,
-    help="Optional. Tolerance for fitting the null GLMM to converge. A tau[2] estimate below tol is set to 0 and fitting stops [default=0.02]."),
+    help="Optional. Tolerance for fitting the null GLMM to converge. A tau[2] estimate below tol is set to 0 and the iterations stop [default=0.02]."),
   make_option("--maxiter", type="integer", default=20,
     help="Optional. Maximum number of iterations used to fit the null GLMM [default=20]."),
   make_option("--tolPCG", type="numeric", default=1e-5,

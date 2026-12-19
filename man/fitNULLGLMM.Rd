@@ -90,7 +90,7 @@ fitNULLGLMM(
 
 \item{memoryChunk}{integer or float. The size (Gb) for each memory chunk. By default, 2}
 
-\item{tauInit}{vector of numbers, e.g. c(1,1). Initial values for tau. For binary and survival traits, the first element is always set to 1. If tauInit is 0,0 (default), the initial tau vector is 1,0 for all trait types. During fitting, a tau[2] estimate below \code{tol} is set to 0 and fitting stops; with the default start, tau[2] therefore stays at 0 unless the first update is at least \code{tol}.}
+\item{tauInit}{vector of numbers, e.g. c(1,1). Initial values for tau. For binary and survival traits, the first element is always set to 1. If tauInit is 0,0 (default), the initial tau vector is 1,0 for all trait types. During fitting, a tau[2] estimate below \code{tol} is set to 0 and the iterations stop; with the default start, tau[2] therefore stays at 0 unless the first iteration moves it to at least \code{tol}.}
 
 \item{LOCO}{logical. Whether to apply the leave-one-chromosome-out (LOCO) option. By default, TRUE}
 
