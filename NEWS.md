@@ -1,3 +1,35 @@
+# SAIGE (development version)
+
+Unreleased changes since 1.5.4. The version number will be set at release.
+
+## Bug fixes: conditional SPA p-values (`--condition`, binary and survival traits)
+
+Three bugs in the saddlepoint approximation (SPA) of the conditional test in step 2. They affect binary and
+survival traits with `--condition` when the conditional statistic is above the SPA cutoff (`--SPAcutoff`, default 2).
+Quantitative traits, unconditional results and `p.value.NA_c` are unchanged.
+Affected versions: TODO (maintainer). Present in 1.5.4 (source inspection, confirmed by `tests/test_conditional_spa.R`).
+Reported by a user.
+
+1. **Order-dependent, wrong conditional SPA p-values when a variant crosses the SPA cutoff only after
+   conditioning.** The conditional SPA reused SPA inputs that the unconditional test sets up only when it applies
+   SPA itself. They were left uninitialized when the unconditional |Z| was at or below the cutoff, or when the
+   unconditional p-value came from the exact test (binary, MAC <= `--max_MAC_for_ER`). `p.value_c` and `SE_c` of
+   these variants were then undefined: they could depend on the variants tested before them and differ between runs.
+   The SPA inputs are now always set up before the conditional SPA.
+2. **Conditional `p.value_c` was half the SPA p-value.** On the ordinary (non-log) scale, the conditional SPA
+   p-value was written divided by 2, so `p.value_c` was too small by a factor of 2 whenever the conditional SPA
+   was applied and converged. `SE_c` was not affected. Very small p-values written on the log scale were not halved.
+3. **Survival traits: the conditional SPA used an uninitialized value.** The lower-tail point of the two-sided
+   conditional SPA (`qinv_c`) was never set for survival traits, so `p.value_c` and `SE_c` were wrong whenever the
+   conditional SPA was applied.
+
+Affected outputs (binary and survival traits, `--condition`): `p.value_c` and `SE_c` in the single-variant output
+and in the `.singleAssoc.txt` file of set-based tests, and, for Burden-only set-based tests (`--r.corr=1`), `Pvalue_Burden_c`
+and `seBeta_Burden_c` in the set-based output. The SKAT, Burden and SKAT-O conditional p-values of the set-based
+test (`Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
+`Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
+whose `p.value_c` matters.
+
 # SAIGE 1.5.4 (2026-12-10)
 
 Two changes to step 2 and one bug fix. Release 1.5.3 (below) is unchanged.

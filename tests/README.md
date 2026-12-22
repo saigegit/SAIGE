@@ -7,7 +7,7 @@ R CMD INSTALL .                      # the tests use the *installed* package
 Rscript tests/run_all.R              # all tests, about 2-3 minutes; --quick skips the two slowest
 ```
 
-Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed).
+Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed; `test_conditional_spa.R` also simulates a few genotypes for the bundled samples).
 CI (`.github/workflows/tests.yml`) runs the same command on every push and pull request.
 
 | Test | What it checks |
@@ -20,6 +20,7 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_oracle_conditional_region.R` | Set-based conditional test with the sparse GRM (quantitative): conditional Burden p-value, BETA, SE and SKAT p-value against a dense calculation of `Score_c` and the full `Phi_c`. |
 | `test_oracle_conditional_region_binary.R` | Set-based conditional test with the sparse GRM (binary, balanced trait): `SE_Burden_cond` within 1% of a dense calculation (the old `diag()` formula was 1.5-4% off), and, for a region that contains its conditioning variants, conditional p-values and SE positive and finite (the old formula returned exactly 0). |
 | `test_conditional_phi.R` | Conditional set-based tests, binary/survival: `Phi_cond = Phi - VarMatAdjCond` is the full symmetric, PSD Schur complement (checked against an independent dense calculation; the old `diag()` formula fails it). The conditional set-based cases in `test_reference_values.R` cover the whole path. |
+| `test_conditional_spa.R` | Single-variant conditional SPA (`--condition`), binary and survival traits, simulated genotypes and phenotypes: for a variant whose \|Z\| crosses the SPA cutoff only after conditioning, `p.value_c` does not depend on the variants tested before it (also for a MAC 3 variant on the exact-test path), equals an independent R saddlepoint calculation of the two-sided p-value (SPA_fast and exact; SPAtest for the binary trait) and is not half of it. |
 | `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
 | `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
 | `test_reference_values.R` | Seventeen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based and conditional set-based tests; null and simulated-signal data) against stored results in `tests/reference/`. |
