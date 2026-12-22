@@ -4,7 +4,7 @@ Run after every change to the code, before a release or a pull request:
 
 ```
 R CMD INSTALL .                      # the tests use the *installed* package
-Rscript tests/run_all.R              # all tests, about 2-3 minutes; --quick skips the two slowest
+Rscript tests/run_all.R              # all tests, about 5 minutes on a GitHub runner; --quick skips the two slowest
 ```
 
 Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed; `test_conditional_spa.R` also simulates a few genotypes for the bundled samples, and a separate data set of 3,000 simulated samples with a simulated PLINK file for one log-scale case).

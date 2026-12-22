@@ -82,6 +82,9 @@ for (tr in c("quantitative", "binary")) {
         # approximation error, which grows for rarer variants (a known property of SPA_fast, not of the conditional set-up).
         cat(sprintf("  (information) POS %d MAC %d %s: |Z_c| %.2f, log10 p.value_c %.4f, minus chosen R SPA %.2g, minus exact R SPA %.2g\n",
                     s$POS, s$AC_Allele2, ifelse(fast, "SPA_fast", "SPA"), abs(s$Tstat_c) / sqrt(s$var_c), log10(s$p.value_c), dl, dle), sep = "")
+        # Loose bound against the exact SPA, independent of the SPA_fast oracle: a halved p-value (log10(2) = 0.30) fails it.
+        expect(paste(tr, mode, "p.value_c (SPA) within 0.2 of the exact two-sided SPA on the log10 scale"),
+               all(is.finite(dle)) && max(abs(dle)) < 0.2, sprintf("max |dlog10p| %.2g", max(abs(dle))))
         expect(paste(tr, mode, "p.value_c (SPA) is not half the two-sided SPA p-value"), all(is.finite(dl)) && all(abs(dl + log10(2)) > 0.2))
       }
     }

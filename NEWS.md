@@ -23,7 +23,8 @@ Reported by a user.
 **Impact and what to re-check.** Before this fix `p.value_c` could be grossly anti-conservative, not only off by a
 factor of 2. In the regression test (simulated data), 1.5.4 reported `p.value_c` = 2.95e-62 for a variant whose
 correct conditional SPA p-value is about 2.6e-4, which is enough to create a false genome-wide significant hit. Re-check
-`p.value_c` (and `SE_c`) from conditional analyses (`--condition`) of
+`p.value_c` (and `SE_c`), and `Pvalue_Burden_c` of Burden-only set-based tests (`--r.corr=1`), from conditional analyses
+(`--condition`) of
 - binary and survival traits, for variants whose unconditional |Z| is at or below `--SPAcutoff` (default 2) and whose
   conditional |Z| is above it (bug 1; for survival traits also bug 3);
 - binary traits, for variants with MAC <= `--max_MAC_for_ER` (default 4), whose unconditional p-value comes from the
@@ -43,12 +44,17 @@ correct conditional SPA p-value is about 2.6e-4, which is enough to create a fal
 3. **Survival traits: the conditional SPA used an uninitialized value.** The lower-tail point of the two-sided
    conditional SPA (`qinv_c`) was never set for survival traits. Whenever the conditional SPA was applied, it usually
    failed and `p.value_c` and `SE_c` silently fell back to the non-SPA values (`p.value_c` equal to `p.value.NA_c`),
-   or were wrong.
+   or were wrong. The fallback was strongly anti-conservative: on the bundled example data, `p.value_c` of rs79 was
+   3.8e-24 against a conditional SPA p-value of 2.4e-12, and of rs38 4.6e-20 against 2.2e-15.
 
 Affected outputs (binary and survival traits, `--condition`): `p.value_c` and `SE_c` in the single-variant output
 and in the `.singleAssoc.txt` file of set-based tests, and, for Burden-only set-based tests (`--r.corr=1`), `Pvalue_Burden_c`
-and `seBeta_Burden_c` in the set-based output. The SKAT, Burden and SKAT-O conditional p-values of the set-based
-test (`Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
+and `seBeta_Burden_c` in the set-based output. With `--r.corr=1`, `Pvalue_Burden_c` was half the correct value when
+the conditional |Z| was above the SPA cutoff (bug 2), and could also be affected by bugs 1 and 3; the `Cauchy` row
+changes too, because it combines the per-mask p-values. On the bundled example data, `Pvalue_Burden_c` of GENE1, mask
+lof, MAF 0.01 was 4.86e-4 before the fix and 9.72e-4 after it, and the `Cauchy` row of GENE2 changed from 0.0482 to
+0.0800. The SKAT, Burden and SKAT-O conditional p-values of the set-based test (default SKAT-O output:
+`Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
 `Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
 whose `p.value_c` matters.
 

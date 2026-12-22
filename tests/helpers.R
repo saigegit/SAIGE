@@ -158,6 +158,7 @@ swap_vcf <- function(out = file.path(tmpdir, "swapped.vcf.gz")) {
   w <- sign(z) * sqrt(2 * (z * x - cgf$K(z))); v <- z * sqrt(cgf$K2(z))
   pnorm(w + log(v / w) / w, lower.tail = z < 0, log.p = TRUE)
 }
+# .log_add(-Inf, -Inf) and the tail formula at z ~ 0 (w, v -> 0) give NaN; neither occurs at |Z| above the SPA cutoff.
 .log_add <- function(a, b) { m <- max(a, b); m + log1p(exp(min(a, b) - m)) }
 spa_two_sided <- function(q, qinv, mu, g, trait, log.p = FALSE) {
   cgf <- .spa_cgf(mu, g, trait)
