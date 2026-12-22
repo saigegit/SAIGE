@@ -1563,7 +1563,7 @@ if(i2 > 0){
     	  bool flip = false;
 	  std::string info = "UR";	
     	  double MAF = std::min(altFreq, 1 - altFreq);
-	  double w0;
+	  double w0 = 1;	// weights from the group file are already applied when the ultra-rare variants are collapsed
 	  double MAC = MAF * 2 * t_n * (1 - missingRate);
 	  std::vector<uint32_t> indexForMissing;
     	  flip = imputeGenoAndFlip(genoURVec, altFreq, altCounts, indexForMissing, g_impute_method, g_dosage_zerod_cutoff, g_dosage_zerod_MAC_cutoff, MAC, indexZeroVec, indexNonZeroVec);
