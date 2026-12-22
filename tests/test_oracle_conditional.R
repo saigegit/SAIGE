@@ -52,10 +52,13 @@ for (tr in c("quantitative", "binary")) {
       dT <- max(abs(sh_T - sh_T0)) / max(abs(sh_T0)); dV <- max(abs(sh_V - sh_V0)) / max(abs(sh_V0))
       expect(paste(tr, mode, "score shift from conditioning vs oracle"), dT < 0.01, sprintf("max diff / max shift %.2g", dT))
       expect(paste(tr, mode, "variance shift from conditioning vs oracle"), dV < 0.01, sprintf("max diff / max shift %.2g", dV))
-      # conditioning must not add error beyond the unconditional approximation
-      expect(paste(tr, mode, "p.value_c within the unconditional approximation error"),
-             max_dlogp(r$p.value_c, pchisq(o[, "Tstat_cond"]^2 / o[, "varT_cond"], 1, lower.tail = FALSE)) <
-               max_dlogp(r$p.value, pchisq(o0[, "Tstat"]^2 / o0[, "var"], 1, lower.tail = FALSE)) + 0.01)
+      # conditioning must not add error beyond the unconditional approximation. Binary: compare the p-values without SPA
+      # (p.value.NA_c, p.value.NA); SPA moves p-values away from the chi-square p-value by design, more so when |Z_c| > |Z|.
+      pc <- if (tr == "binary") r$p.value.NA_c else r$p.value_c; pu <- if (tr == "binary") r$p.value.NA else r$p.value
+      ec <- max_dlogp(pc, pchisq(o[, "Tstat_cond"]^2 / o[, "varT_cond"], 1, lower.tail = FALSE))
+      eu <- max_dlogp(pu, pchisq(o0[, "Tstat"]^2 / o0[, "var"], 1, lower.tail = FALSE))
+      expect(paste(tr, mode, "p.value_c (no SPA) within the unconditional approximation error"), ec < eu + 0.01,
+             sprintf("max |dlog10p| conditional %.3g, unconditional %.3g", ec, eu))
     }
   }
 }
