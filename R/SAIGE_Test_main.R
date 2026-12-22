@@ -587,7 +587,8 @@ SPAGMMATtest = function(bgenFile = "",
 		     chrom,
 		     is_fastTest,
 		     pval_cutoff_for_fastTest,
-		     is_output_moreDetails)
+		     is_output_moreDetails,
+		     weights.beta)
 
 
     }	    

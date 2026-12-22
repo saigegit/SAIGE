@@ -26,6 +26,7 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_plink_first_variant.R` | Single-variant and set-based tests on PLINK .bed input: the first variant of the file keeps its own genotype when others were read before it (`--condition`, tied positions, two gene sets sharing it). Allele counts are compared with the .bed read in R (#210). |
 | `test_bgen_id_include.R` | BGEN input with `--idstoIncludeFile` and `--chrom` (bundled two-chromosome file and a simulated file of 2,600 variants): each listed variant is tested once when the list spans several chunks, rsIDs do not bypass the chromosome filter, a restarted run loses no variant, and the SQL query on a small table (#216). |
 | `test_conditional_ultrarare.R` | Conditional set-based tests of masks with collapsed ultra-rare variants and group-file weights (or `--is_no_weight_in_groupTest=TRUE`), binary and quantitative, no sparse GRM, against a dense calculation (#225). |
+| `test_weights_beta.R` | `--weights.beta` in set-based tests: `1,1` equals group-file weights of 1 (both traits, with and without `--condition`), `1,10` and the default `1,25` against a dense calculation (#227). |
 | `test_reference_values.R` | Seventeen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based and conditional set-based tests; null and simulated-signal data) against stored results in `tests/reference/`. |
 
 ## When a test fails

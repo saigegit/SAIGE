@@ -127,7 +127,8 @@ SAIGE.Region = function(mu,
                         chrom,
                         is_fastTest,
                         pval_cutoff_for_fastTest,
-                        is_output_moreDetails) {
+                        is_output_moreDetails,
+                        weights.beta) {
 
     if(genoType == "bgen"){
         print("chrom")
@@ -534,7 +535,7 @@ SAIGE.Region = function(mu,
               #AnnoWeights = AnnoWeights[varTestedIndices]
               AnnoWeights = AnnoWeights[noNAIndices]
             } else {
-              AnnoWeights = dbeta(MAFVec, 1, 25)
+              AnnoWeights = dbeta(MAFVec, weights.beta[1], weights.beta[2])
             }
             weightMat = AnnoWeights %*% t(AnnoWeights)
             
@@ -843,7 +844,7 @@ SAIGE.Region = function(mu,
                   #AnnoWeights = AnnoWeights[varTestedIndices]
                   AnnoWeights = AnnoWeights[noNAIndices]
                 } else {
-                  AnnoWeights = dbeta(MAFVec, 1, 25)
+                  AnnoWeights = dbeta(MAFVec, weights.beta[1], weights.beta[2])
                 }
                 weightMat = AnnoWeights %*% t(AnnoWeights)
                 
