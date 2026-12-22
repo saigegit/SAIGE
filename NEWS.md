@@ -1,42 +1,52 @@
 # SAIGE (development version)
 
-## Bug fix: significant regions missing from set-based test output (#213, #214)
+## Bug fix: regions missing from some set-based test output (#213, #214)
 
-**Set-based tests (`--groupFile`) could leave significant results out of the output, without an error or a warning.**
+**Many analyses are not affected.** Nothing changes for:
+- single-variant tests (no `--groupFile`);
+- set-based tests with `--sparseGRMFile` and the default `--is_fastTest=FALSE`;
+- set-based tests with `--condition`, or without a variance ratio file;
+- the main output of the default set-based test (SKAT-O, `--r.corr=0`), which is complete. Only its
+  `.singleAssoc.txt` file can be affected.
 
-With `is_fastTest` on, step 2 tests a region a second time when its first result is significant, and writes the second
-result. The code that recognised the second pass used a flag that is changed while the variants are tested, so the second
-result could be discarded.
+The values that were written are correct with respect to this bug: the problem is missing (or repeated) rows, not wrong
+statistics.
 
-**Affected runs:** set-based tests without `--condition`, with a variance ratio file, in
-- **1.5.4 and 1.5.5, with the default options, when `--sparseGRMFile` is not given.** Step 2 then switches `is_fastTest` on
-  by itself, also when `--is_fastTest=FALSE` is given;
-- 1.4.9 - 1.5.3 (and source builds of 1.4.8 made after 2025-06-22), only with `--is_fastTest=TRUE`;
-- 1.5.4 and 1.5.5 with `--sparseGRMFile`, only with `--is_fastTest=TRUE`.
+**Please check your results if you ran Burden-only tests (`--r.corr=1`), or use `.singleAssoc.txt` from set-based tests,**
+without `--condition` and with a variance ratio file, in one of these configurations:
 
-**What is missing or wrong in the output:**
+| Version | Affected when |
+|---|---|
+| 1.5.4, 1.5.5 | no `--sparseGRMFile`, **with the default options** (also with `--is_fastTest=FALSE`, because step 2 switches it on) |
+| 1.5.4, 1.5.5 | `--sparseGRMFile` with `--is_fastTest=TRUE` |
+| 1.4.9 - 1.5.3, and source builds of 1.4.8 from 2025-06-22 or later | only with `--is_fastTest=TRUE` |
+
+**What can be missing.** There was no error or warning, and for Burden-only tests the missing regions are the most
+significant ones:
 
 | Test | Regions affected | Effect |
 |---|---|---|
-| Burden only (`--r.corr=1`) | Cauchy p-value < 0.1, that is, **the most significant regions**. Without a sparse GRM all of them; with one, those whose last tested mask has MAC above the largest `--cateVarRatioMinMACVecExclude` value (20.5 by default) | The region is missing from the main output, and from `.singleAssoc.txt` if that was requested |
-| SKAT-O (`--r.corr=0`, default) | Cauchy p-value < 0.05 (`pval_cutoff_for_fastTest`) | The main output is complete. The rows of the region can be missing from `.singleAssoc.txt` |
+| Burden only (`--r.corr=1`) | Cauchy p-value < 0.1. Without a sparse GRM, all of them; with one, those whose last tested mask has MAC above the largest `--cateVarRatioMinMACVecExclude` value (20.5 by default) | The region is missing from the main output, and from `.singleAssoc.txt` if that was requested |
+| SKAT-O (`--r.corr=0`, default) with more than one mask | Cauchy p-value < 0.05 | The main output is complete. The rows of the region can be missing from `.singleAssoc.txt` |
 | SKAT-O with `--sparseGRMFile` and `--is_fastTest=TRUE` | Depends on the allele count of the last variant tested in the region | Rows can also appear more than once in `.singleAssoc.txt` |
 
-The values that were written are not changed by this bug. Set-based tests compute the same statistics with and without
-`is_fastTest`. Single-variant tests (no `--groupFile`) are not affected.
+**How to check a finished run of an affected version** (see the table; the check is not meant for later versions): it used
+the fast test if you gave `--is_fastTest=TRUE` or the step 2 log says `is_fastTest is set to TRUE`, unless the log also says
+`is_fastTest is not working`. For Burden-only tests, compare the regions in the group file with those in the output. A
+region without any tested variant can also be absent, which is not an error.
 
-**Who should re-run:** anyone who ran Burden-only tests (`--r.corr=1`) in an affected configuration, and anyone who uses
-`.singleAssoc.txt` from set-based tests run in an affected configuration. Re-run step 2 only; step 1 does not need to be
-repeated. To check a finished run: it is affected if you used `--is_fastTest=TRUE` or the step 2 log says
-`is_fastTest is set to TRUE`. Then compare the regions in the group file with those in the output. A region without any tested variant can also be absent,
-which is not an error.
+**What to do:** re-run step 2 for the affected analyses, with a new output file or with `--is_overwrite_output=TRUE` (the
+default). Do not continue an old run with `--is_overwrite_output=FALSE`, because the missing regions would not be added.
+Step 1 does not need to be repeated.
 
 **Workaround for affected versions:** without a sparse GRM use `--is_noadjCov=FALSE` (`--is_fastTest=FALSE` does not help in
 1.5.4 and 1.5.5). With a sparse GRM do not use `--is_fastTest=TRUE`. The set-based statistics are the same.
 
-**Fix:** `is_fastTest` is now switched off for set-based tests, and step 2 prints a message. It gave no speed-up there:
-significant regions were tested twice (#214). As a safeguard, the C++ code now also decides what to write from the value of
-the flag at the start of each pass.
+**Cause and fix:** with `is_fastTest` on, step 2 tests a significant region a second time and writes the second result. The
+flag that marked the second pass was changed while the variants were tested, so the second result could be discarded.
+`is_fastTest` is no longer switched on automatically for set-based tests, and `--is_fastTest=TRUE` is switched off for them
+with a message. It gave no speed-up there, because both passes did the same calculation (#214). As a safeguard, the C++
+code now also decides what to write from the value of the flag at the start of each pass.
 
 # SAIGE 1.5.5 (2026-12-22)
 
@@ -165,13 +175,11 @@ With no `--sparseGRMFile` and `--is_noadjCov=TRUE`, step 2 now sets `is_fastTest
 given and `pval_cutoff_for_fastTest` > 0). The no-adjustment score test is used as a screen, and variants with
 p < `pval_cutoff_for_fastTest` (0.05) are re-tested with the full covariate-adjusted test, so significant results no
 longer come from the no-adjustment shortcut. For binary traits, variants with MAC <= `--max_MAC_for_ER` keep their
-exact-test p-values. Step 2 prints a message when this happens. Runs with `--sparseGRMFile`, with `--is_noadjCov=FALSE`
-and set-based tests are not changed by this (**wrong for set-based tests: see the correction
-below**). See the README for how `--sparseGRMFile`, `--is_fastTest` and `--is_noadjCov` combine.
+exact-test p-values. Step 2 prints a message when this happens. Runs with `--sparseGRMFile` or with `--is_noadjCov=FALSE`
+are not changed by this. See the README for how `--sparseGRMFile`, `--is_fastTest` and `--is_noadjCov` combine.
 
-> **Correction (2026-12-22):** set-based tests *are* affected by this change. Without `--sparseGRMFile`, `is_fastTest` is
-> also switched on for set-based tests in 1.5.4 and 1.5.5, and significant regions (`--r.corr=1`) or rows of
-> `.singleAssoc.txt` can then be missing from the output. See "SAIGE (development version)" at the top of this file (#213).
+> **Correction (2026-12-22):** this section first said that set-based tests are not changed. Their statistics are not, but
+> without `--sparseGRMFile` some rows can be missing from the output of 1.5.4 and 1.5.5. See #213 at the top of this file.
 
 In simulated data (1,000 and 20,000 samples) the new default agrees with the full covariate-adjusted test to within 0.0005
 (20,000 samples) or 0.02 (1,000 samples) in -log10 p, with no change in calls at p < 0.05 or p < 5e-8 apart from one variant per trait at the 0.05
