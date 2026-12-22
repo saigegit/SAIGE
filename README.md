@@ -20,10 +20,12 @@ What step 2 does for single-variant tests, by option combination:
 Suggested use:
 
 - **Related samples:** give `--sparseGRMFile` (and its sample ID file) so that relatedness is modelled in the tests.
-  For large data sets add `--is_fastTest=TRUE`; it skips the sparse-GRM test for variants that are clearly not significant, and tests common variants without the GRM (see the table).
+  For single-variant tests on large data sets add `--is_fastTest=TRUE`; it skips the sparse-GRM test for variants that are clearly not significant, and tests common variants without the GRM (see the table).
 - **Unrelated samples, or no sparse GRM available:** the defaults (`--is_noadjCov=TRUE`, no `--is_fastTest`) are fine.
 - Use `--is_noadjCov=FALSE` only when you want the full covariate-adjusted test for every variant
   and are not using `--is_fastTest`.
+- `--is_fastTest` is for single-variant tests only. It is switched off for set-based tests (`--groupFile`), and a message
+  is printed. SAIGE 1.4.9 - 1.5.5 could leave significant regions out of the output when it was on; see [NEWS.md](NEWS.md) (#213).
 - `--is_fastTest` is also switched off for conditional analysis, when no variance ratio file is found, and when
   `--pval_cutoff_for_fastTest=0`.
 
