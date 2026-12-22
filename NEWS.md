@@ -1,22 +1,51 @@
-# SAIGE (development version)
+# SAIGE 1.5.5 (2026-12-22)
 
-Unreleased changes since 1.5.4. The version number will be set at release.
+**Most analyses are not affected by this release's fixes.** If you did not use `--condition` in step 2, or your trait is
+quantitative, your results do not change. This release corrects conditional p-values (`p.value_c`, and `Pvalue_Burden_c`
+with `--r.corr=1`) for binary and survival traits. If you used those, please re-run only the conditional step 2
+analysis; step 1 does not need to be repeated for these fixes. The release also corrects the documentation of `tauInit`.
+See "Who should re-run" below.
+
+| # | Change | Where | Affected versions |
+|---|--------|-------|-------------------|
+| 1 | Uninitialized SPA inputs, conditional p-values undefined and possibly far too small | step 2 `--condition`, binary and survival traits | 1.0.0 - 1.5.4 (survival traits: 1.4.0 - 1.5.4) |
+| 2 | Conditional SPA p-value `p.value_c` half the correct value | step 2 `--condition`, binary and survival traits | 1.1.5 - 1.5.4 (survival traits: 1.4.0 - 1.5.4) |
+| 3 | Conditional SPA used an uninitialized value for survival traits | step 2 `--condition`, survival traits | 1.4.0 - 1.5.4 |
+| 4 | Help text for the default `tauInit` of binary traits corrected, two log messages respelled (#229) | help text and log messages | documentation only, results unchanged |
 
 ## Bug fixes: conditional SPA p-values (`--condition`, binary and survival traits)
 
 Three bugs in the saddlepoint approximation (SPA) of the conditional test in step 2. They affect binary and
 survival traits with `--condition` when the conditional statistic is above the SPA cutoff (`--SPAcutoff`, default 2).
 Quantitative traits, unconditional results and `p.value.NA_c` are unchanged.
-Affected versions: **TODO (maintainer): set the affected-release range.** Present in 1.5.4 (source inspection,
-confirmed by `tests/test_conditional_spa.R`). Evidence from the git history, for the maintainer to confirm:
-- Bugs 1 and 3 are present at tag `v1.0.0` (the conditional SPA there uses SPA inputs that are set up only when the
-  unconditional |Z| is above the cutoff, and the survival branch sets `qinv` instead of `qinv_c`).
-- The exact-test (ER) case of bug 1 starts with commit `4318b6b7` (2022-07-08, DESCRIPTION 1.1.2), which added the
-  exact-test path (`SKATExactBin_Work`) to the single-variant test; the exact-test code itself was added in `bc663c54`
-  (2022-07-06). The first `v` release tag that contains it is `v1.3.3`. (The tag `1.0.0`, without the `v`, also
-  contains it; it points to a 2022-07-10 commit whose DESCRIPTION reads 1.1.3.)
-- Bug 2 was introduced in commit `c032c687` (2022-08-17; DESCRIPTION then read 1.1.4). The first tagged release that
-  contains it is `v1.3.3`.
+
+**Affected versions** (numbered as in the list below; from source inspection, and confirmed by test on 1.5.4):
+- Bug 1 (uninitialized SPA inputs): 1.0.0 through 1.5.4; the exact-test case from 1.1.3 on (the exact test was added
+  in July 2022). In 1.0.0 - 1.1.4, `p.value_c` could also be undefined whenever the conditional SPA did not converge.
+- Bug 2 (halved `p.value_c`): 1.1.5 (August 2022) through 1.5.4.
+- Bug 3 (survival traits): 1.4.0 through 1.5.4. The faulty line is in the source since v1.0.0, but survival traits can
+  be analysed in SAIGE only since 1.4.0 (December 2024). For the same reason, bugs 1 and 2 affect survival traits only
+  from 1.4.0 on.
+
+Versions before 1.0.0 were not checked.
+
+**What this can look like:** a variant may have a conditional p-value (`p.value_c`) far more significant than its
+unconditional p-value (`p.value`). This can also be a real secondary signal that was masked before conditioning, so
+re-run the conditional analysis with 1.5.5 to check. Not seeing this pattern does not rule the bugs out, because some
+affected p-values are only half the correct value.
+
+Comparing `p.value_c` with `p.value.NA_c` (the conditional p-value without SPA, not affected by these bugs) can also
+help. A `p.value_c` many orders of magnitude smaller than `p.value.NA_c` is suspicious (bug 1). For survival traits, a
+`p.value_c` equal to `p.value.NA_c` when the conditional |Z| is above `--SPAcutoff` (default 2) suggests that SPA failed
+(bug 3).
+
+**Who should re-run:** anyone who ran step 2 with `--condition` for binary or survival traits with an affected version
+and uses `p.value_c` or `SE_c`, or `Pvalue_Burden_c` or `seBeta_Burden_c` from Burden-only set-based tests
+(`--r.corr=1`, including their `Cauchy` row). Re-run step 2 only; step 1 does not need to be re-run for these bugs.
+Quantitative traits and unconditional results are not affected by these bugs. For binary variants tested with the exact
+test, see also the caveat at the end of this section. If your results are from a version before 1.5.4, also read the
+1.5.4 and 1.5.3 sections of `NEWS.md`: they describe separate bugs in conditional set-based tests (before 1.5.4), and in
+step 2 and in step 1 with PLINK input (before 1.5.3).
 
 Reported by a user.
 
@@ -55,8 +84,7 @@ changes too, because it combines the per-mask p-values. On the bundled example d
 lof, MAF 0.01 was 4.86e-4 before the fix and 9.72e-4 after it, and the `Cauchy` row of GENE2 changed from 0.0482 to
 0.0800. The SKAT, Burden and SKAT-O conditional p-values of the set-based test (default SKAT-O output:
 `Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
-`Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
-whose `p.value_c` matters.
+`Phi_cond` without these code paths and are not affected.
 
 Caveat (pre-existing, not changed here; to be followed up separately): binary variants with MAC <= `--max_MAC_for_ER`
 (and unconditional |Z| above `--SPAcutoff`) get their unconditional `p.value` from the exact test. Their `p.value_c`
