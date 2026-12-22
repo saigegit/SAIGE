@@ -58,11 +58,14 @@ lof, MAF 0.01 was 4.86e-4 before the fix and 9.72e-4 after it, and the `Cauchy` 
 `Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
 whose `p.value_c` matters.
 
-Caveat (pre-existing, not changed here; to be followed up separately): for binary variants tested with the exact test
-(MAC <= `--max_MAC_for_ER`), the unconditional `p.value` is exact, but `p.value_c` comes from the SPA approximation.
-It is now well defined but remains approximate and can disagree with the exact unconditional `p.value` at a similar
-|Z|. In the regression test, a MAC 3 variant has `p.value_c` = 1.22e-4 against an exact `p.value` of 1.17e-3
-(unconditional |Z| 4.45, conditional |Z| 4.48).
+Caveat (pre-existing, not changed here; to be followed up separately): binary variants with MAC <= `--max_MAC_for_ER`
+(and unconditional |Z| above `--SPAcutoff`) get their unconditional `p.value` from the exact test. Their `p.value_c`
+never comes from an exact test: it uses the normal approximation when the conditional |Z| is at or below
+`--SPAcutoff`, and SPA otherwise. This has been so since the exact test was added. `p.value_c` of these variants can
+therefore be strongly anti-conservative compared with the exact test. In the regression test, a variant with 3 copies
+of the minor allele had an exact `p.value` of 1.17e-3, but `p.value_c` (SPA) 1.22e-4 and `p.value.NA_c` 7.6e-6, at
+almost the same |Z| (4.45 unconditional, 4.48 conditional). Interpret `p.value_c` of these variants with caution. An
+exact conditional test may be added in a later release.
 
 # SAIGE 1.5.4 (2026-12-10)
 

@@ -78,8 +78,8 @@ for (tr in c("quantitative", "binary")) {
                     min(abs(s$Tstat_c) / sqrt(s$var_c)), max(abs(s$Tstat_c) / sqrt(s$var_c))))
         expect(paste(tr, mode, "p.value_c (SPA) equals independent two-sided SPA p-value (as step 2 chooses)"),
                all(is.finite(dl)) && max(abs(dl)) < 0.005, sprintf("max |dlog10p| %.2g", max(abs(dl))))
-        # Information only, not asserted: distance to the exact SPA. For the SPA_fast variants it includes the SPA_fast
-        # approximation error, which grows for rarer variants (a known property of SPA_fast, not of the conditional set-up).
+        # Printed per variant; asserted below only as a loose bound (< 0.2 log10): distance to the exact SPA. For the
+        # SPA_fast variants it includes the SPA_fast approximation error, which grows for rarer variants (a known property of SPA_fast, not of the conditional set-up).
         cat(sprintf("  (information) POS %d MAC %d %s: |Z_c| %.2f, log10 p.value_c %.4f, minus chosen R SPA %.2g, minus exact R SPA %.2g\n",
                     s$POS, s$AC_Allele2, ifelse(fast, "SPA_fast", "SPA"), abs(s$Tstat_c) / sqrt(s$var_c), log10(s$p.value_c), dl, dle), sep = "")
         # Loose bound against the exact SPA, independent of the SPA_fast oracle: a halved p-value (log10(2) = 0.30) fails it.
