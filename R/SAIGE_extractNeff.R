@@ -17,7 +17,7 @@
 #' @param numMarkers integer (>0). Minimum number of markers to be used for estimating the variance ratio. By default, 30
 #' @param skipModelFitting logical.  Whether to skip fitting the null model and only calculating the variance ratio, By default, FALSE. If TURE, the model file ".rda" is needed 
 #' @param memoryChunk integer or float. The size (Gb) for each memory chunk. By default, 2
-#' @param tauInit vector of numbers. e.g. c(1,1), Unitial values for tau. For binary traits, the first element will be always be set to 1. If the tauInit is 0,0, the second element will be 0.5 for binary traits and the initial tau vector for quantitative traits is 1,0 
+#' @param tauInit vector of numbers. Not used by getNeff().
 #' @param LOCO logical. Whether to apply the leave-one-chromosome-out (LOCO) option. By default, TRUE
 #' @param traceCVcutoff numeric. The threshold for coefficient of variantion (CV) for the trace estimator to increase nrun. By default, 0.0025
 #' @param ratioCVcutoff numeric. The threshold for coefficient of variantion (CV) for the variance ratio estimate. If ratioCV > ratioCVcutoff. numMarkers will be increased by 10. By default, 0.001 
@@ -142,7 +142,7 @@ getNeff = function(plinkFile = "",
         }
     }
     if (useSparseSigmaforInitTau) {
-        cat("sparse sigma will be used to estimate the inital tau\n")
+        cat("sparse sigma will be used to estimate the initial tau\n")
         if (!file.exists(sparseGRMFile)) {
             stop("sparseGRMFile ", sparseGRMFile, " does not exist!")
         }
