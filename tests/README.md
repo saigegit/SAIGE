@@ -4,10 +4,10 @@ Run after every change to the code, before a release or a pull request:
 
 ```
 R CMD INSTALL .                      # the tests use the *installed* package
-Rscript tests/run_all.R              # all tests, about 2-3 minutes; --quick skips the two slowest
+Rscript tests/run_all.R              # all tests, about 5 minutes on a GitHub runner; --quick skips the two slowest
 ```
 
-Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed).
+Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed; `test_conditional_spa.R` also simulates a few genotypes for the bundled samples, and a separate data set of 3,000 simulated samples with a simulated PLINK file for one log-scale case).
 CI (`.github/workflows/tests.yml`) runs the same command on every push and pull request.
 
 | Test | What it checks |
@@ -15,11 +15,12 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_oracle_nosparse.R` | Step 2 variance, score statistic and p-value (no sparse GRM, `--is_noadjCov=FALSE`) against an independent dense calculation in R, binary and quantitative. |
 | `test_fast_test_auto.R` | `--is_fastTest` is turned on automatically without a sparse GRM, equals the explicit run, and screened variants equal the full covariate-adjusted test. |
 | `test_sparse_grm_symmetric.R` | Step 2 with `--sparseGRMFile` uses the full symmetric GRM (variance vs exact dense reference). |
-| `test_oracle_conditional.R` | Single-variant conditional analysis (`--condition`, no sparse GRM), binary and quantitative, against a dense calculation of the conditional score and variance (`T1 - V12 V22^-1 T2`, `V11 - V12 V22^-1 V21`). Exact agreement with `--is_noadjCov=FALSE`; with the default no-adjustment test the shifts caused by conditioning agree. |
+| `test_oracle_conditional.R` | Single-variant conditional analysis (`--condition`, no sparse GRM), binary and quantitative, against a dense calculation of the conditional score and variance (`T1 - V12 V22^-1 T2`, `V11 - V12 V22^-1 V21`). Exact agreement with `--is_noadjCov=FALSE`; with the default no-adjustment test the shifts caused by conditioning agree. Binary: `p.value_c` of the variants whose conditional test uses SPA (\|Z_c\| > 2) against an independent R two-sided SPA (SPA_fast or the full SPA, as step 2 chooses). |
 | `test_oracle_conditional_sparse.R` | The same conditional check with the sparse GRM (dense `P` from the sparse `Sigma`), binary and quantitative, including rare variants (MAC 2-19, exact-test path) for the binary trait. Agreement to the solver tolerance (about 1%). |
 | `test_oracle_conditional_region.R` | Set-based conditional test with the sparse GRM (quantitative): conditional Burden p-value, BETA, SE and SKAT p-value against a dense calculation of `Score_c` and the full `Phi_c`. |
 | `test_oracle_conditional_region_binary.R` | Set-based conditional test with the sparse GRM (binary, balanced trait): `SE_Burden_cond` within 1% of a dense calculation (the old `diag()` formula was 1.5-4% off), and, for a region that contains its conditioning variants, conditional p-values and SE positive and finite (the old formula returned exactly 0). |
 | `test_conditional_phi.R` | Conditional set-based tests, binary/survival: `Phi_cond = Phi - VarMatAdjCond` is the full symmetric, PSD Schur complement (checked against an independent dense calculation; the old `diag()` formula fails it). The conditional set-based cases in `test_reference_values.R` cover the whole path. |
+| `test_conditional_spa.R` | Single-variant conditional SPA (`--condition`), binary and survival traits, simulated genotypes and phenotypes: for a variant whose \|Z\| crosses the SPA cutoff only after conditioning, `p.value_c` does not depend on the variants tested before it (also for a MAC 3 variant on the exact-test path), equals an independent R saddlepoint calculation of the two-sided p-value (SPA_fast and exact; SPAtest for the binary trait) and is not half of it; also a common binary variant that goes through the full `SPA()` rather than SPA_fast, and a `p.value_c` below the double range written on the log scale. |
 | `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
 | `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
 | `test_reference_values.R` | Seventeen cases (single-variant with/without sparse GRM, `--is_fastTest`, set-based and conditional set-based tests; null and simulated-signal data) against stored results in `tests/reference/`. |

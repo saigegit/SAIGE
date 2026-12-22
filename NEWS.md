@@ -2,6 +2,71 @@
 
 Unreleased changes since 1.5.4. The version number will be set at release.
 
+## Bug fixes: conditional SPA p-values (`--condition`, binary and survival traits)
+
+Three bugs in the saddlepoint approximation (SPA) of the conditional test in step 2. They affect binary and
+survival traits with `--condition` when the conditional statistic is above the SPA cutoff (`--SPAcutoff`, default 2).
+Quantitative traits, unconditional results and `p.value.NA_c` are unchanged.
+Affected versions: **TODO (maintainer): set the affected-release range.** Present in 1.5.4 (source inspection,
+confirmed by `tests/test_conditional_spa.R`). Evidence from the git history, for the maintainer to confirm:
+- Bugs 1 and 3 are present at tag `v1.0.0` (the conditional SPA there uses SPA inputs that are set up only when the
+  unconditional |Z| is above the cutoff, and the survival branch sets `qinv` instead of `qinv_c`).
+- The exact-test (ER) case of bug 1 starts with commit `4318b6b7` (2022-07-08, DESCRIPTION 1.1.2), which added the
+  exact-test path (`SKATExactBin_Work`) to the single-variant test; the exact-test code itself was added in `bc663c54`
+  (2022-07-06). The first `v` release tag that contains it is `v1.3.3`. (The tag `1.0.0`, without the `v`, also
+  contains it; it points to a 2022-07-10 commit whose DESCRIPTION reads 1.1.3.)
+- Bug 2 was introduced in commit `c032c687` (2022-08-17; DESCRIPTION then read 1.1.4). The first tagged release that
+  contains it is `v1.3.3`.
+
+Reported by a user.
+
+**Impact and what to re-check.** Before this fix `p.value_c` could be grossly anti-conservative, not only off by a
+factor of 2. In the regression test (simulated data), 1.5.4 reported `p.value_c` = 2.95e-62 for a variant whose
+correct conditional SPA p-value is about 2.6e-4, which is enough to create a false genome-wide significant hit. Re-check
+`p.value_c` (and `SE_c`), and `Pvalue_Burden_c` of Burden-only set-based tests (`--r.corr=1`), from conditional analyses
+(`--condition`) of
+- binary and survival traits, for variants whose unconditional |Z| is at or below `--SPAcutoff` (default 2) and whose
+  conditional |Z| is above it (bug 1; for survival traits also bug 3);
+- binary traits, for variants with MAC <= `--max_MAC_for_ER` (default 4), whose unconditional p-value comes from the
+  exact test (bug 1);
+- binary and survival traits, any variant whose conditional |Z| is above `--SPAcutoff` (bug 2: `p.value_c` half the
+  correct value; bug 3: survival traits).
+
+1. **Order-dependent, wrong conditional SPA p-values when a variant crosses the SPA cutoff only after
+   conditioning.** The conditional SPA reused SPA inputs that the unconditional test sets up only when it applies
+   SPA itself. They were left uninitialized when the unconditional |Z| was at or below the cutoff, or when the
+   unconditional p-value came from the exact test (binary, MAC <= `--max_MAC_for_ER`). `p.value_c` and `SE_c` of
+   these variants were then undefined: they could depend on the variants tested before them and differ between runs.
+   The SPA inputs are now always set up before the conditional SPA.
+2. **Conditional `p.value_c` was half the SPA p-value.** On the ordinary (non-log) scale, the conditional SPA
+   p-value was written divided by 2, so `p.value_c` was too small by a factor of 2 whenever the conditional SPA
+   was applied and converged. `SE_c` was not affected. Very small p-values written on the log scale were not halved.
+3. **Survival traits: the conditional SPA used an uninitialized value.** The lower-tail point of the two-sided
+   conditional SPA (`qinv_c`) was never set for survival traits. Whenever the conditional SPA was applied, it usually
+   failed and `p.value_c` and `SE_c` silently fell back to the non-SPA values (`p.value_c` equal to `p.value.NA_c`),
+   or were wrong. The fallback was strongly anti-conservative: on the bundled example data, `p.value_c` of rs79 was
+   3.8e-24 against a conditional SPA p-value of 2.4e-12, and of rs38 4.6e-20 against 2.2e-15.
+
+Affected outputs (binary and survival traits, `--condition`): `p.value_c` and `SE_c` in the single-variant output
+and in the `.singleAssoc.txt` file of set-based tests, and, for Burden-only set-based tests (`--r.corr=1`), `Pvalue_Burden_c`
+and `seBeta_Burden_c` in the set-based output. With `--r.corr=1`, `Pvalue_Burden_c` was half the correct value when
+the conditional |Z| was above the SPA cutoff (bug 2), and could also be affected by bugs 1 and 3; the `Cauchy` row
+changes too, because it combines the per-mask p-values. On the bundled example data, `Pvalue_Burden_c` of GENE1, mask
+lof, MAF 0.01 was 4.86e-4 before the fix and 9.72e-4 after it, and the `Cauchy` row of GENE2 changed from 0.0482 to
+0.0800. The SKAT, Burden and SKAT-O conditional p-values of the set-based test (default SKAT-O output:
+`Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
+`Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
+whose `p.value_c` matters.
+
+Caveat (pre-existing, not changed here; to be followed up separately): binary variants with MAC <= `--max_MAC_for_ER`
+(and unconditional |Z| above `--SPAcutoff`) get their unconditional `p.value` from the exact test. Their `p.value_c`
+never comes from an exact test: it uses the normal approximation when the conditional |Z| is at or below
+`--SPAcutoff`, and SPA otherwise. This has been so since the exact test was added. `p.value_c` of these variants can
+therefore be strongly anti-conservative compared with the exact test. In the regression test, a variant with 3 copies
+of the minor allele had an exact `p.value` of 1.17e-3, but `p.value_c` (SPA) 1.22e-4 and `p.value.NA_c` 7.6e-6, at
+almost the same |Z| (4.45 unconditional, 4.48 conditional). Interpret `p.value_c` of these variants with caution. An
+exact conditional test may be added in a later release.
+
 ## Documentation: default `tauInit` for binary traits (#229)
 
 The help for `fitNULLGLMM()` said that the default `tauInit=0,0` starts binary traits at tau = `1,0.5`.
