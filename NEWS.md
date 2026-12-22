@@ -67,6 +67,17 @@ of the minor allele had an exact `p.value` of 1.17e-3, but `p.value_c` (SPA) 1.2
 almost the same |Z| (4.45 unconditional, 4.48 conditional). Interpret `p.value_c` of these variants with caution. An
 exact conditional test may be added in a later release.
 
+## Documentation: default `tauInit` for binary traits (#229)
+
+The help for `fitNULLGLMM()` said that the default `tauInit=0,0` starts binary traits at tau = `1,0.5`.
+The code starts at `1,0`, as for quantitative traits, and this has not changed. The `fitNULLGLMM()` help
+and the `--tauInit` help in `step1_fitNULLGLMM.R` now say so. The `fitNULLGLMM()` help and the `--tol`
+help also explain that a `tau[2]` estimate below `tol` is set to 0, which ends the iterations.
+Two log messages are now spelled correctly: the step 1 line `inital tau is` (binary and survival traits)
+is now `initial tau is`, and the `getNeff()`/`extractNglmm.R` message `sparse sigma will be used to
+estimate the inital tau` (printed with `--useSparseSigmaforInitTau=TRUE`) now says `initial tau`.
+Update any scripts that search for the old text. Results are unchanged.
+
 # SAIGE 1.5.4 (2026-12-10)
 
 Two changes to step 2 and one bug fix. Release 1.5.3 (below) is unchanged.
