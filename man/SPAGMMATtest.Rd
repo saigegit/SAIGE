@@ -99,7 +99,7 @@ SPAGMMATtest(
 
 \item{LOCO}{logical. Whether to apply the leave-one-chromosome-out option. If TRUE, --chrom is required. By default, TRUE}
 
-\item{varianceRatioFile}{character. Path to the input file containing the variance ratio, which is output from the previous step}
+\item{varianceRatioFile}{character. Path to the input file containing the variance ratio, which is output from the previous step. Required for set-based tests (groupFile) with a sparse GRM (sparseGRMFile)}
 
 \item{cateVarRatioMinMACVecExclude}{vector of float. Lower bound of MAC for MAC categories. The length equals to the number of MAC categories for variance ratio estimation. By default, c(10.5,20.5). If groupFile="", only one variance ratio corresponding to MAC >= 20 is used}
 
