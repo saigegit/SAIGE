@@ -341,6 +341,12 @@ SPAGMMATtest = function(bgenFile = "",
         cat("isSparseGRM is FALSE and is_noadjCov is TRUE, so is_fastTest is set to TRUE.\n")
     }
 
+    if(is_fastTest & isGroupTest){
+        # Set-based tests do not have a separate fast test: they compute the same statistics with and without is_fastTest.
+        is_fastTest = FALSE
+        cat("is_fastTest is only used for single-variant tests, so is_fastTest is set to FALSE for set-based tests.\n")
+    }
+
     if(is_fastTest){
       if(!file.exists(varianceRatioFile)){
          is_fastTest = FALSE

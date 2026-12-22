@@ -132,7 +132,7 @@ mean, p-value based on traditional score test is returned. Default value is 2.")
   make_option("--pCutoffforFirth", type="numeric", default=0.01,
     help="p-value cutoff to use approx Firth to estiamte the effect sizes. Only for binary traits. The effect sizes of markers with p-value <= pCutoffforFirth will be estimated using approx Firth [default=0.01]"),
   make_option("--is_fastTest", type="logical", default=FALSE,
-    help="Whether to use the fast mode for tests"),
+    help="Whether to use the fast mode for single-variant tests. Not used for set-based tests (--groupFile). [default=FALSE]"),
   make_option("--is_noadjCov", type="logical", default=TRUE,
         help="Whether to use the fast score test that does not regress covariates out of the genotype. Only used when the sparse GRM is not used for the test (no --sparseGRMFile, or the first pass of --is_fastTest=TRUE). If FALSE and no --sparseGRMFile is given, --is_fastTest is ignored. See the README for the option combinations. [default=TRUE]"),
   make_option("--max_MAC_for_ER", type="numeric", default=4,
