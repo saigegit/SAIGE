@@ -7,8 +7,29 @@ Unreleased changes since 1.5.4. The version number will be set at release.
 Three bugs in the saddlepoint approximation (SPA) of the conditional test in step 2. They affect binary and
 survival traits with `--condition` when the conditional statistic is above the SPA cutoff (`--SPAcutoff`, default 2).
 Quantitative traits, unconditional results and `p.value.NA_c` are unchanged.
-Affected versions: TODO (maintainer). Present in 1.5.4 (source inspection, confirmed by `tests/test_conditional_spa.R`).
+Affected versions: **TODO (maintainer): set the affected-release range.** Present in 1.5.4 (source inspection,
+confirmed by `tests/test_conditional_spa.R`). Evidence from the git history, for the maintainer to confirm:
+- Bugs 1 and 3 are present at tag `v1.0.0` (the conditional SPA there uses SPA inputs that are set up only when the
+  unconditional |Z| is above the cutoff, and the survival branch sets `qinv` instead of `qinv_c`).
+- The exact-test (ER) case of bug 1 starts with commit `4318b6b7` (2022-07-08, DESCRIPTION 1.1.2), which added the
+  exact-test path (`SKATExactBin_Work`) to the single-variant test; the exact-test code itself was added in `bc663c54`
+  (2022-07-06). The first `v` release tag that contains it is `v1.3.3`. (The tag `1.0.0`, without the `v`, also
+  contains it; it points to a 2022-07-10 commit whose DESCRIPTION reads 1.1.3.)
+- Bug 2 was introduced in commit `c032c687` (2022-08-17; DESCRIPTION then read 1.1.4). The first tagged release that
+  contains it is `v1.3.3`.
+
 Reported by a user.
+
+**Impact and what to re-check.** Before this fix `p.value_c` could be grossly anti-conservative, not only off by a
+factor of 2. In the regression test (simulated data), 1.5.4 reported `p.value_c` = 2.95e-62 for a variant whose
+correct conditional SPA p-value is about 2.6e-4, which is enough to create a false genome-wide significant hit. Re-check
+`p.value_c` (and `SE_c`) from conditional analyses (`--condition`) of
+- binary and survival traits, for variants whose unconditional |Z| is at or below `--SPAcutoff` (default 2) and whose
+  conditional |Z| is above it (bug 1; for survival traits also bug 3);
+- binary traits, for variants with MAC <= `--max_MAC_for_ER` (default 4), whose unconditional p-value comes from the
+  exact test (bug 1);
+- binary and survival traits, any variant whose conditional |Z| is above `--SPAcutoff` (bug 2: `p.value_c` half the
+  correct value; bug 3: survival traits).
 
 1. **Order-dependent, wrong conditional SPA p-values when a variant crosses the SPA cutoff only after
    conditioning.** The conditional SPA reused SPA inputs that the unconditional test sets up only when it applies
@@ -20,8 +41,9 @@ Reported by a user.
    p-value was written divided by 2, so `p.value_c` was too small by a factor of 2 whenever the conditional SPA
    was applied and converged. `SE_c` was not affected. Very small p-values written on the log scale were not halved.
 3. **Survival traits: the conditional SPA used an uninitialized value.** The lower-tail point of the two-sided
-   conditional SPA (`qinv_c`) was never set for survival traits, so `p.value_c` and `SE_c` were wrong whenever the
-   conditional SPA was applied.
+   conditional SPA (`qinv_c`) was never set for survival traits. Whenever the conditional SPA was applied, it usually
+   failed and `p.value_c` and `SE_c` silently fell back to the non-SPA values (`p.value_c` equal to `p.value.NA_c`),
+   or were wrong.
 
 Affected outputs (binary and survival traits, `--condition`): `p.value_c` and `SE_c` in the single-variant output
 and in the `.singleAssoc.txt` file of set-based tests, and, for Burden-only set-based tests (`--r.corr=1`), `Pvalue_Burden_c`
@@ -29,6 +51,12 @@ and `seBeta_Burden_c` in the set-based output. The SKAT, Burden and SKAT-O condi
 test (`Pvalue_cond`, `Pvalue_Burden_cond`, `Pvalue_SKAT_cond`) are computed from the conditional score and
 `Phi_cond` without these code paths and are not affected. Rerun conditional analyses of binary and survival traits
 whose `p.value_c` matters.
+
+Caveat (pre-existing, not changed here; to be followed up separately): for binary variants tested with the exact test
+(MAC <= `--max_MAC_for_ER`), the unconditional `p.value` is exact, but `p.value_c` comes from the SPA approximation.
+It is now well defined but remains approximate and can disagree with the exact unconditional `p.value` at a similar
+|Z|. In the regression test, a MAC 3 variant has `p.value_c` = 1.22e-4 against an exact `p.value` of 1.17e-3
+(unconditional |Z| 4.45, conditional |Z| 4.48).
 
 # SAIGE 1.5.4 (2026-12-10)
 
