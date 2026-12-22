@@ -37,6 +37,13 @@ step2 <- function(prefix, out, extra = "", sparse = FALSE, vcf = vcf_file) {
   read.table(out, header = TRUE, sep = "\t", stringsAsFactors = FALSE)
 }
 
+# Step 2 with any genotype input or a group file: everything except model, variance ratio and output is given in `args`.
+step2_args <- function(prefix, out, args, LOCO = FALSE) {
+  sh(sprintf(paste("Rscript '%s/extdata/step2_SPAtests.R' --GMMATmodelFile='%s.rda' --varianceRatioFile='%s.varianceRatio.txt'",
+    "--SAIGEOutputFile='%s' --LOCO=%s %s > '%s.log' 2>&1"), repo, prefix, prefix, out, if (LOCO) "TRUE" else "FALSE", args, out))
+  read.table(out, header = TRUE, sep = "\t", stringsAsFactors = FALSE)
+}
+
 # Reading and bookkeeping.
 .fails <- character(0)
 expect <- function(name, ok, detail = "") {
