@@ -545,6 +545,40 @@ if(!m_flagSparseGRM_cur && t_isnoadjCov){
 
   double gmuNB;
 
+  // Inputs for SPA()/SPA_fast(): t_gtilde, p_iIndexComVecSize, m1, tol1 and, for SPA_fast, gNB, gNA, muNB,
+  // muNA, NAmu and NAsigma. Set up once, on first use. Both the unconditional SPA and the conditional SPA
+  // (--condition) use them; the conditional SPA can be needed when the unconditional test did not run SPA
+  // (|Z| below the cutoff only before conditioning, or the exact test was used).
+  bool isSPAInputReady = false;
+  auto prepareSPAInput = [&]() {
+    if(isSPAInputReady){
+      return;
+    }
+    if(!is_gtilde){
+      t_gtilde.resize(m_n);
+      getadjGFast(t_GVec, t_gtilde, iIndex);
+      is_gtilde = true;
+    }
+    p_iIndexComVecSize = double(iIndexComVecSize)/m_n;
+    m1 = dot(m_mu, t_gtilde);
+    if(p_iIndexComVecSize >= 0.5){
+      gNB = t_gtilde(iIndex);
+      gNA = t_gtilde(iIndexComVec);
+      muNB = m_mu(iIndex);
+      muNA = m_mu(iIndexComVec);
+      gmuNB = dot(gNB,muNB);
+      NAmu = m1-gmuNB;
+      if(m_traitType == "binary"){
+        NAsigma = t_var2 - arma::sum(muNB % (1-muNB) % arma::pow(gNB,2));
+      }else if(m_traitType == "survival"){
+        NAsigma = t_var2 - arma::sum(muNB % arma::pow(gNB,2));
+      }
+    }
+    double tol0 = std::numeric_limits<double>::epsilon();
+    tol1 = std::pow(tol0, 0.25);
+    isSPAInputReady = true;
+  };
+
 //std::cout << "ok1" << std::endl;
 
 
@@ -561,65 +595,7 @@ if(!t_isER){
 
   if(!std::isnan(StdStat) && (StdStat > m_SPA_Cutoff) && m_traitType != "quantitative"){
 
-       if(!is_gtilde){
-          t_gtilde.resize(m_n);
-          getadjGFast(t_GVec, t_gtilde, iIndex);
-	  is_gtilde = true;
-       }
-	//int t_gtilden = t_gtilde.n_elem;
-        p_iIndexComVecSize = double(iIndexComVecSize)/m_n;
-   	m1 = dot(m_mu, t_gtilde);
-
-	if(p_iIndexComVecSize >= 0.5){
-		unsigned int j1 = 0;
-		unsigned int j2 = 0;
-/*
-		for(unsigned int j = 0; j < m_n ; j++){	
-			//std::cout << "j " << j << std::endl;
-			if(t_GVec(j) != 0){
-			//std::cout << "j1 " << j1 << std::endl;
-				gNB(j1) = t_gtilde(j);
-				muNB(j1) = m_mu(j);
-				j1 = j1 + 1;	
-			}else{
-			//std::cout << "j2 " << j2 << std::endl;
-				gNA(j2) = t_gtilde(j);
-				muNA(j2) = m_mu(j);
-				j2 = j2 + 1;
-          //process_mem_usage(mem1, mem2);
-//   std::cout << "VM 4 a 1.3c: " << mem1/1000 << "; RSS 4 a 1.3: " << mem2/1000 << std::endl;
-			}	
-		}
-		*/
-
-/*
-	std::cout << "gNB.n_elem " <<  gNB.n_elem << std::endl;	
-	std::cout << "gNA.n_elem " <<  gNA.n_elem << std::endl;	
-*/
-	gNB = t_gtilde(iIndex);
-	gNA = t_gtilde(iIndexComVec);
-   	muNB = m_mu(iIndex);
-   	muNA = m_mu(iIndexComVec);
-
-/*	
-	    std::cout << "gNA.n_elem 2 " << gNA.n_elem << std::endl;
-        std::cout << "gNB.n_elem 2 " << gNB.n_elem << std::endl;
-        std::cout << "muNA.n_elem 2 " << muNA.n_elem << std::endl;
-        std::cout << "muNB.n_elem 2 " << muNB.n_elem << std::endl;
-*/
-
-
-  	gmuNB = dot(gNB,muNB);	 
-   	NAmu= m1-gmuNB;
-
-   }
-	/*else{
-		gNA.clear();
-		gNB.clear();
-		muNA.clear();
-		gNB.clear();
-
-	}*/
+       prepareSPAInput();
 
    	if(m_traitType == "binary"){
                 q = t_Tstat/sqrt(t_var1/t_var2) + m1;
@@ -631,15 +607,9 @@ if(!t_isER){
                 }else{
                         qinv = std::abs(q-m1) + m1;
                 }
-		if(p_iIndexComVecSize >= 0.5){
-           		NAsigma = t_var2 - arma::sum(muNB % (1-muNB) % arma::pow(gNB,2));
-		}
         }else if(m_traitType == "survival"){
                 q = t_Tstat/sqrt(t_var1/t_var2);
                 qinv = -q;
-  		if(p_iIndexComVecSize >= 0.5){
-           		NAsigma = t_var2 - arma::sum(muNB % arma::pow(gNB,2));
-		}
 /*		std::cout << "NAsigma is " << NAsigma << std::endl;
 		std::cout << "t_var2 is " << t_var2 << std::endl;
 		muNB.print("muNB");
@@ -647,8 +617,6 @@ if(!t_isER){
   */
   }
     	//bool logp=false;
-	double tol0 = std::numeric_limits<double>::epsilon();
-	tol1 = std::pow(tol0, 0.25);
 	if(p_iIndexComVecSize >= 0.5 && !m_flagSparseGRM_cur){
 		//std::cout << "SPA_fast" << std::endl;
         	SPA_fast(m_mu, t_gtilde, q, qinv, pval_noadj, ispvallog, gNA, gNB, muNA, muNB, NAmu, NAsigma, tol1, m_traitType, t_SPApval, t_isSPAConverge);
@@ -846,6 +814,9 @@ if(!t_isER){
     bool t_isSPAConverge_c;
     if(m_traitType != "quantitative" && stat_c > std::pow(m_SPA_Cutoff,2)){
 	double q_c, qinv_c, pval_noadj_c, SPApval_c;    
+	// SPA() and SPA_fast() need m1, tol1 and the gNA/gNB/muNA/muNB/NAmu/NAsigma inputs, which the
+	// unconditional test only sets up when it runs SPA itself.
+	prepareSPAInput();
 	if(m_traitType == "binary"){
                 q_c = t_Tstat_c/sqrt(t_varT_c/t_var2) + m1;
                 if((q_c-m1) > 0){
@@ -857,7 +828,7 @@ if(!t_isER){
                 }
         }else if(m_traitType == "survival"){
                 q_c = t_Tstat_c/sqrt(t_varT_c/t_var2);
-                qinv = -q_c;
+                qinv_c = -q_c;
         }
 
 
@@ -897,7 +868,7 @@ if(!t_isER){
       char pValueBuf_SPA_c[100];
         if(t_isSPAConverge_c){
                 if(!ispvallog){
-                  sprintf(pValueBuf_SPA_c, "%.6E", SPApval_c/2);
+                  sprintf(pValueBuf_SPA_c, "%.6E", SPApval_c);
                 }else{
                   double SPApval_c_log10 = SPApval_c/(log(10));
                   int exponent = floor(SPApval_c_log10);
