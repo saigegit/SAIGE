@@ -60,6 +60,29 @@ for (tr in c("quantitative", "binary")) {
       expect(paste(tr, mode, "p.value_c (no SPA) within the unconditional approximation error"), ec < eu + 0.01,
              sprintf("max |dlog10p| conditional %.3g, unconditional %.3g", ec, eu))
     }
+    if (tr == "binary") {
+      # Binary p.value_c of the variants whose conditional test used SPA (|Z_c| > 2) against the independent R two-sided
+      # SPA (helpers.R): SPA_fast or the exact SPA, as step 2 chooses (SPA_fast when at least half of the samples are
+      # non-carriers). Same tolerances as test_conditional_spa.R. Variants with missing genotypes are skipped (step 2
+      # imputes them by best guess; the oracle would have to do the same).
+      s <- r[abs(r$Tstat_c) / sqrt(r$var_c) > 2 & r$MissingRate == 0, ]
+      expect(paste(tr, mode, "design: some variants use the conditional SPA"), nrow(s) >= 1, sprintf("%d variants", nrow(s)))
+      if (nrow(s) >= 1) {
+        v <- read_vcf_dosage(); sid <- load_null(p)$sampleID
+        os <- t(sapply(seq_len(nrow(s)), function(i)
+          oracle_spa_c(p, s[i, ], as.numeric(dosage(unlist(v[as.integer(v$POS) == s$POS[i], ][1, sid]))), "binary",
+                       noadjCov = mode == "default")))
+        fast <- os[, "fast"] == 1
+        dl <- log10(s$p.value_c) - ifelse(fast, os[, "log10p_R_fast"], os[, "log10p_R"]); dle <- log10(s$p.value_c) - os[, "log10p_R"]
+        cat(sprintf("[%s] conditional SPA: %d variants (%d SPA_fast, %d SPA), |Z_c| %.2f-%.2f\n", mode, nrow(s), sum(fast), sum(!fast),
+                    min(abs(s$Tstat_c) / sqrt(s$var_c)), max(abs(s$Tstat_c) / sqrt(s$var_c))))
+        expect(paste(tr, mode, "p.value_c (SPA) equals independent two-sided SPA p-value (as step 2 chooses)"),
+               all(is.finite(dl)) && max(abs(dl)) < 0.005, sprintf("max |dlog10p| %.2g", max(abs(dl))))
+        expect(paste(tr, mode, "p.value_c (SPA) close to the exact two-sided SPA p-value"),
+               all(is.finite(dle)) && max(abs(dle)) < 0.03, sprintf("max |dlog10p| %.2g", max(abs(dle))))
+        expect(paste(tr, mode, "p.value_c (SPA) is not half the two-sided SPA p-value"), all(is.finite(dl)) && all(abs(dl + log10(2)) > 0.2))
+      }
+    }
   }
 }
 finish()

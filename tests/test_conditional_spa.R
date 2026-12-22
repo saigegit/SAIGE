@@ -7,10 +7,18 @@
 #   (b) p.value_c equals an independent R saddlepoint calculation of the two-sided p-value from Tstat_c and var_c
 #       (it used to be printed halved), cross-checked against SPAtest for the binary trait;
 #   (c) the same for a survival trait (the conditional SPA used an uninitialized qinv_c).
-# Binary: also a rare variant (MAC 3) whose unconditional p-value uses the exact test (ER) and whose conditional
-# p-value uses SPA (the ER path did not set the SPA inputs either); checked with (a).
-# Genotypes are simulated for the bundled sample IDs and written to small VCFs; step 1 uses the bundled PLINK file.
-# Survival step 1 is run with --eventTimeBinSize (without it, step 1 stops with "object 'minEventTime' not found").
+# Binary only, in addition:
+#   (d) a rare variant (MAC 3) whose unconditional p-value uses the exact test (ER) and whose conditional p-value uses
+#       SPA (the ER path did not set the SPA inputs either): (a), plus a rerun with --max_MAC_for_ER=0 to show that
+#       the default run took the exact-test path (p.value changes) and that p.value_c does not (same SPA inputs),
+#       and p.value_c against the R SPA_fast;
+#   (e) a common variant (fewer than half of the samples are non-carriers), so that step 2 uses the full SPA() rather
+#       than SPA_fast for the conditional test, against the exact R SPA;
+#   (f) p.value_c below the double range (written on the log scale, "x.yE-nnn"), on a separate simulated data set of
+#       3,000 samples (simulated PLINK file for step 1), against the R SPA on the log scale.
+# Genotypes are simulated for the bundled sample IDs and written to small VCFs; step 1 uses the bundled PLINK file
+# (except (f)). Survival step 1 is run with --eventTimeBinSize (without it, step 1 stops with "object 'minEventTime'
+# not found"). The R saddlepoint oracles (spa_two_sided, spa_fast_two_sided, oracle_spa_c) are in helpers.R.
 source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), "helpers.R"))
 for (tool in c("bgzip", "tabix")) if (Sys.which(tool) == "") stop("required tool not found on PATH: ", tool)
 
@@ -34,86 +42,35 @@ write.table(data.frame(IID = d$IID, x1 = d$x1, x2 = d$x2, y_binary = y_binary, y
 prec <- function(y) sapply(c(0.15, 0.2, 0.25, 0.3, 0.35), function(p) rbinom(n, 2, ifelse(y == 1, p, 0.04)))
 P_bin <- prec(y_binary); P_surv <- prec(y_survival)
 G_R <- integer(n); G_R[sample(which(y_binary == 1), 3)] <- 1L    # MAC 3, all carriers cases: ER, then SPA given C
+# (e) common target T2 and conditioning variant C2, simulated given y_binary (drawn after everything above, so the
+# variants above do not change): C2 is protective, T2 is in LD with C2 and associated with y_binary among
+# non-C2 haplotypes, so the two cancel marginally and T2 is associated given C2. About 28% of samples carry no T2 allele.
+ch2 <- matrix(rbinom(2 * n, 1, ifelse(y_binary == 1, 0.25, 0.45)), n, 2)
+th2 <- ifelse(ch2 == 1, rbinom(2 * n, 1, 0.8), rbinom(2 * n, 1, ifelse(y_binary == 1, 0.4, 0.2)))
+G_T2 <- rowSums(th2); G_C2 <- rowSums(ch2)
 
-pos_P <- c(10, 20, 30, 40, 50); pos_R <- 200; pos_T <- 300; pos_C <- 900
+pos_P <- c(10, 20, 30, 40, 50); pos_R <- 200; pos_T <- 300; pos_T2 <- 400; pos_C <- 900; pos_C2 <- 950
 cond <- sprintf("--condition=1:%d:A:C", pos_C)
-write_vcf <- function(name, G, pos) {
+write_vcf <- function(name, G, pos, sample_ids = ids) {
   f <- file.path(tmpdir, name)
   gt <- c("0/0", "0/1", "1/1")
   body <- vapply(seq_along(pos), function(j) paste(c("1", pos[j], sprintf("1:%d:A:C", pos[j]), "A", "C", ".", "PASS", ".", "GT",
                                                      gt[G[, j] + 1]), collapse = "\t"), "")
   writeLines(c("##fileformat=VCFv4.2", "##contig=<ID=1>", '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">',
-               paste(c("#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", ids), collapse = "\t"), body), f)
+               paste(c("#CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO", "FORMAT", sample_ids), collapse = "\t"), body), f)
   sh(sprintf("bgzip -f '%s'", f)); sh(sprintf("tabix -f -C -p vcf '%s.gz'", f))
   paste0(f, ".gz")
 }
-
-# --- independent saddlepoint p-value (two-sided, as SPA()/SPA_fast() in SAIGE) --------------------------------
-# binary: CGF of sum g*y with y ~ Bernoulli(mu); survival: centred Poisson CGF, as in SAIGE's SPA_survival.
-spa_two_sided <- function(q, qinv, mu, g, trait) {
-  if (trait == "binary") {
-    K  <- function(t) sum(log(1 - mu + mu * exp(g * t)))
-    K1 <- function(t) sum(mu * g / ((1 - mu) * exp(-g * t) + mu))
-    K2 <- function(t) { e <- exp(-g * t); sum((1 - mu) * mu * g^2 * e / ((1 - mu) * e + mu)^2) }
-  } else {
-    K  <- function(t) sum(mu * (exp(g * t) - 1 - g * t))
-    K1 <- function(t) sum(mu * g * (exp(g * t) - 1))
-    K2 <- function(t) sum(mu * g^2 * exp(g * t))
-  }
-  tailp <- function(x) {
-    f <- function(t) K1(t) - x; lo <- -1; hi <- 1
-    while (f(lo) > 0) lo <- 2 * lo
-    while (f(hi) < 0) hi <- 2 * hi
-    z <- uniroot(f, c(lo, hi), tol = 1e-12)$root
-    w <- sign(z) * sqrt(2 * (z * x - K(z))); v <- z * sqrt(K2(z))
-    pnorm(w + log(v / w) / w, lower.tail = z < 0)
-  }
-  tailp(q) + tailp(qinv)
-}
-# The same p-value with the SPA_fast approximation that step 2 uses when at least half of the samples are non-carriers
-# (no sparse GRM): exact CGF for the carriers, normal for the non-carriers with mean NAmu = m1 - sum_B(mu g) and
-# variance NAsigma = var* - sum_B(mu(1-mu) g^2) (binary) or var* - sum_B(mu g^2) (survival).
-spa_fast_two_sided <- function(q, qinv, mu, g, trait, var2, B) {
-  muB <- mu[B]; gB <- g[B]
-  if (trait == "binary") {
-    NAmu <- sum(mu * g) - sum(muB * gB); NAs <- var2 - sum(muB * (1 - muB) * gB^2)
-    K  <- function(t) sum(log(1 - muB + muB * exp(gB * t))) + NAmu * t + 0.5 * NAs * t^2
-    K1 <- function(t) sum(muB * gB / ((1 - muB) * exp(-gB * t) + muB)) + NAmu + NAs * t
-    K2 <- function(t) { e <- exp(-gB * t); sum((1 - muB) * muB * gB^2 * e / ((1 - muB) * e + muB)^2) + NAs }
-  } else {
-    NAs <- var2 - sum(muB * gB^2)
-    K  <- function(t) sum(muB * (exp(gB * t) - 1 - gB * t)) + 0.5 * NAs * t^2
-    K1 <- function(t) sum(muB * gB * (exp(gB * t) - 1)) + NAs * t
-    K2 <- function(t) sum(muB * gB^2 * exp(gB * t)) + NAs
-  }
-  tailp <- function(x) {
-    f <- function(t) K1(t) - x; lo <- -1; hi <- 1
-    while (f(lo) > 0) lo <- 2 * lo
-    while (f(hi) < 0) hi <- 2 * hi
-    z <- uniroot(f, c(lo, hi), tol = 1e-12)$root
-    w <- sign(z) * sqrt(2 * (z * x - K(z))); v <- z * sqrt(K2(z))
-    pnorm(w + log(v / w) / w, lower.tail = z < 0)
-  }
-  tailp(q) + tailp(qinv)
-}
-# Covariate-adjusted genotype g~ = g - X (X'WX)^-1 X'W g (W = mu(1-mu) binary, mu survival; survival X has the extra
-# intercept column X1_fg used by step 2), q_c = Tstat_c / sqrt(var_c / var*) (+ m1 = sum(mu g~) for binary), with
-# var* = var / variance ratio the variance before the ratio. Returns the R p-value and, binary only, SPAtest's.
-oracle_spa_c <- function(prefix, row, g, trait) {
-  m <- load_null(prefix); mu <- as.numeric(m$fitted.values)
-  X <- if (trait == "survival") m$obj.noK$X1_fg else m$X
-  w <- if (trait == "binary") mu * (1 - mu) else mu
-  gt <- g - as.numeric(X %*% solve(crossprod(X, X * w), crossprod(X, w * g)))
-  ratio <- as.numeric(read.table(paste0(prefix, ".varianceRatio.txt"))[1, 1])
-  var2 <- row$var / ratio
-  s <- row$Tstat_c / sqrt(row$var_c / var2)
-  if (trait == "binary") {
-    m1 <- sum(mu * gt); q <- s + m1; qinv <- m1 - s
-    p_sat <- if (requireNamespace("SPAtest", quietly = TRUE)) SPAtest:::Saddle_Prob(q, mu, gt, Cutoff = 0, alpha = 5e-8)$p.value else NA
-  } else { q <- s; qinv <- -s; p_sat <- NA }
-  vg <- if (trait == "binary") sum(mu * (1 - mu) * gt^2) else sum(mu * gt^2)
-  c(p_R = spa_two_sided(q, qinv, mu, gt, trait), p_SPAtest = p_sat,
-    p_R_fast = spa_fast_two_sided(q, qinv, mu, gt, trait, var2, which(g != 0)), var2 = var2, var_gtilde = vg)
+# PLINK .bed/.bim/.fam (SNP-major; 00 = 0, 10 = 1, 11 = 2 copies of the second allele) for step 1 of (f).
+write_plink <- function(prefix, G, sample_ids) {
+  nb <- ceiling(nrow(G) / 4); code <- c(0L, 2L, 3L)
+  con <- file(paste0(prefix, ".bed"), "wb")
+  writeBin(as.raw(c(0x6c, 0x1b, 0x01)), con)
+  for (j in seq_len(ncol(G))) writeBin(as.raw(colSums(matrix(c(code[G[, j] + 1], integer(4 * nb - nrow(G))), 4) * c(1L, 4L, 16L, 64L))), con)
+  close(con)
+  write.table(data.frame(sample_ids, sample_ids, 0, 0, 0, -9), paste0(prefix, ".fam"), quote = FALSE, row.names = FALSE, col.names = FALSE)
+  write.table(data.frame(1, sprintf("snp%d", seq_len(ncol(G))), 0, 1000 * seq_len(ncol(G)), "A", "C"), paste0(prefix, ".bim"),
+              sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE)
 }
 
 step1_surv <- function(prefix) {
@@ -124,6 +81,7 @@ step1_surv <- function(prefix) {
 }
 zstat <- function(r) abs(r$Tstat) / sqrt(r$var)
 zstat_c <- function(r) abs(r$Tstat_c) / sqrt(r$var_c)
+fmt_o <- function(o) paste(names(o), signif(o, 5), sep = "=", collapse = ", ")
 
 for (tr in c("binary", "survival")) {
   cat("\n==", tr, "==\n")
@@ -157,32 +115,110 @@ for (tr in c("binary", "survival")) {
   # (b)/(c) agreement with an independent two-sided SPA p-value, and not half of it. Step 2 uses SPA_fast here (most
   # samples are non-carriers), so the tight check is against the R version of SPA_fast; the exact SPA (and SPAtest for the
   # binary trait) differ from it by the fast approximation and step 2's root tolerance (about 1-3% here).
-  o <- oracle_spa_c(p, tA, G_T, tr)
-  cat("target oracle:", paste(names(o), signif(o, 5), sep = "=", collapse = ", "), "\n")
-  dl <- log10(tA$p.value_c) - log10(o["p_R_fast"]); dle <- log10(tA$p.value_c) - log10(o["p_R"])
+  o <- oracle_spa_c(p, tA, G_T, tr, ids = ids)
+  cat("target oracle:", fmt_o(o), "\n")
+  dl <- log10(tA$p.value_c) - o[["log10p_R_fast"]]; dle <- log10(tA$p.value_c) - o[["log10p_R"]]
+  expect(paste(tr, "design: step 2 uses SPA_fast for the target"), isTRUE(o[["fast"]] == 1))
   expect(paste(tr, "(b) target p.value_c equals independent two-sided SPA p-value (fast)"), is.finite(dl) && abs(dl) < 0.005,
-         sprintf("SAIGE %.5g, R SPA_fast %.5g, log10 ratio %.2g, p.value.NA_c %.4g", tA$p.value_c, o["p_R_fast"], dl, tA$p.value.NA_c))
+         sprintf("SAIGE %.5g, R SPA_fast %.5g, log10 ratio %.2g, p.value.NA_c %.4g", tA$p.value_c, 10^o[["log10p_R_fast"]], dl, tA$p.value.NA_c))
   expect(paste(tr, "(b) target p.value_c close to the exact two-sided SPA p-value"), is.finite(dle) && abs(dle) < 0.03,
-         sprintf("R exact SPA %.5g, log10 ratio %.2g", o["p_R"], dle))
+         sprintf("R exact SPA %.5g, log10 ratio %.2g", 10^o[["log10p_R"]], dle))
   expect(paste(tr, "(b) target p.value_c is not half the two-sided SPA p-value"), is.finite(dl) && abs(dl + log10(2)) > 0.2)
-  if (tr == "binary" && !is.na(o["p_SPAtest"]))
-    expect("binary (b) independent R SPA agrees with SPAtest", abs(log10(o["p_R"] / o["p_SPAtest"])) < 0.001,
-           sprintf("R %.5g, SPAtest %.5g", o["p_R"], o["p_SPAtest"]))
+  if (tr == "binary" && !is.na(o[["log10p_SPAtest"]]))
+    expect("binary (b) independent R SPA agrees with SPAtest", abs(o[["log10p_R"]] - o[["log10p_SPAtest"]]) < 0.001,
+           sprintf("R %.5g, SPAtest %.5g", 10^o[["log10p_R"]], 10^o[["log10p_SPAtest"]]))
 
   if (tr == "binary") {
-    # ER path: MAC 3 variant, exact test unconditionally, SPA after conditioning
+    # (d) ER path: MAC 3 variant, exact test unconditionally, SPA after conditioning
     rR <- step2(p, file.path(tmpdir, "R_bin.txt"), cond, vcf = vR)
     xA <- rR[rR$POS == pos_R, ]; xB <- rB[rB$POS == pos_R, ]
-    cat(sprintf("ER variant: MAC %d, |Z| %.3f, |Z_c| %.3f, p.value_c alone %s, after %s\n", xA$AC_Allele2, zstat(xA), zstat_c(xA),
-                format(xA$p.value_c, digits = 7), format(xB$p.value_c, digits = 7)))
+    cat(sprintf("ER variant: MAC %d, |Z| %.3f, |Z_c| %.3f, p.value %s, p.value_c alone %s, after %s\n", xA$AC_Allele2, zstat(xA), zstat_c(xA),
+                format(xA$p.value, digits = 7), format(xA$p.value_c, digits = 7), format(xB$p.value_c, digits = 7)))
     expect("binary design: ER variant MAC <= 4 and |Z|, |Z_c| > 2", nrow(xA) == 1 && xA$AC_Allele2 <= 4 && zstat(xA) > 2 && zstat_c(xA) > 2)
-    expect("binary (a) ER variant p.value_c identical alone and after other variants",
+    expect("binary (d) ER variant p.value_c identical alone and after other variants",
            nrow(xB) == 1 && identical(xA$p.value_c, xB$p.value_c),
            sprintf("%s vs %s", format(xA$p.value_c, digits = 7), format(xB$p.value_c, digits = 7)))
-    # No oracle check for this variant: with 3 carriers q is near the edge of the lattice support, and SPA_fast's
-    # non-carrier variance NAsigma = var* - sum_B mu(1-mu) g~^2 is slightly negative (var* from the default no-adjustment
-    # score test), so step 2's SPA_fast and an exact SPA legitimately differ. That is unrelated to the conditional
-    # SPA set-up checked here; (a) is the check for the exact-test path.
+    # Same run without the exact test (--max_MAC_for_ER=0): the unconditional p.value must change (so the default run
+    # used the exact test), and p.value_c must not (the conditional SPA then uses the SPA inputs that the unconditional
+    # SPA set up; in the default run they are set up for the conditional SPA alone).
+    rN <- step2(p, file.path(tmpdir, "R_bin_noER.txt"), paste(cond, "--max_MAC_for_ER=0"), vcf = vR)
+    xN <- rN[rN$POS == pos_R, ]
+    cat(sprintf("ER variant with --max_MAC_for_ER=0: p.value %s (exact test: %s), p.value_c %s\n",
+                format(xN$p.value, digits = 7), format(xA$p.value, digits = 7), format(xN$p.value_c, digits = 7)))
+    expect("binary (d) default run used the exact test: p.value changes with --max_MAC_for_ER=0",
+           nrow(xN) == 1 && is.finite(xN$p.value) && abs(log10(xN$p.value / xA$p.value)) > 0.1,
+           sprintf("%.6g (exact test) vs %.6g (SPA)", xA$p.value, xN$p.value))
+    expect("binary (d) p.value_c identical with and without the exact test",
+           nrow(xN) == 1 && identical(xA$p.value_c, xN$p.value_c) && identical(xA$Tstat_c, xN$Tstat_c),
+           sprintf("%s vs %s", format(xA$p.value_c, digits = 7), format(xN$p.value_c, digits = 7)))
+    # Oracle check against the R SPA_fast only. SPA_fast and an exact SPA legitimately differ here (step 2 gives
+    # 1.2e-4, the exact SPA about 4.4e-5): with 3 carriers, q - NAmu (about 3.08) is larger than the most the carriers
+    # can add to the score (sum_B g~ = 2.982), so the remainder must come from the Gaussian non-carrier term. Its
+    # variance NAsigma = var* - sum_B mu(1-mu) g~^2 is positive but tiny (+0.0035 with the null_noXadj variance ratio
+    # that step 2 uses here), which pushes the SPA_fast saddlepoint out to t of about 29, where the Gaussian
+    # approximation of the non-carriers, not the carriers' exact CGF, decides the p-value. This is a property of
+    # SPA_fast for very rare variants, unrelated to the conditional SPA set-up checked here.
+    oR <- oracle_spa_c(p, xA, G_R, "binary", ids = ids)
+    dlR <- log10(xA$p.value_c) - oR[["log10p_R_fast"]]
+    expect("binary (d) ER variant p.value_c equals independent two-sided SPA p-value (fast)",
+           isTRUE(oR[["fast"]] == 1) && is.finite(dlR) && abs(dlR) < 0.005,
+           sprintf("SAIGE %.5g, R SPA_fast %.5g, log10 ratio %.2g; (information) R exact SPA %.5g", xA$p.value_c,
+                   10^oR[["log10p_R_fast"]], dlR, 10^oR[["log10p_R"]]))
+
+    # (e) full SPA() for the conditional test: common variant T2 (non-carriers < 50%), conditioned on C2
+    vS <- write_vcf("S_bin.vcf", cbind(G_T2, G_C2), c(pos_T2, pos_C2))
+    rS <- step2(p, file.path(tmpdir, "S_bin.txt"), sprintf("--condition=1:%d:A:C", pos_C2), vcf = vS)
+    sA <- rS[rS$POS == pos_T2, ]
+    o2 <- oracle_spa_c(p, sA, G_T2, "binary", ids = ids)
+    cat(sprintf("common variant: AF %.3f, non-carriers %.3f, |Z| %.3f, |Z_c| %.3f, p.value_c %s, p.value.NA_c %s\n",
+                sA$AF_Allele2, mean(G_T2 == 0), zstat(sA), zstat_c(sA), format(sA$p.value_c, digits = 7), format(sA$p.value.NA_c, digits = 7)))
+    cat("common variant oracle:", fmt_o(o2), "\n")
+    expect("binary design: common variant uses SPA() (non-carriers < 50%), |Z| < 2 and |Z_c| > 2",
+           nrow(sA) == 1 && isTRUE(o2[["fast"]] == 0) && zstat(sA) < 2 && zstat_c(sA) > 2)
+    dl2 <- log10(sA$p.value_c) - o2[["log10p_R"]]
+    expect("binary (e) common variant p.value_c equals the exact two-sided SPA p-value", is.finite(dl2) && abs(dl2) < 0.005,
+           sprintf("SAIGE %.5g, R exact SPA %.5g, log10 ratio %.2g", sA$p.value_c, 10^o2[["log10p_R"]], dl2))
+    expect("binary (e) common variant p.value_c is not half the two-sided SPA p-value", is.finite(dl2) && abs(dl2 + log10(2)) > 0.2)
+    if (!is.na(o2[["log10p_SPAtest"]]))
+      expect("binary (e) independent R SPA agrees with SPAtest", abs(o2[["log10p_R"]] - o2[["log10p_SPAtest"]]) < 0.001,
+             sprintf("R %.5g, SPAtest %.5g", 10^o2[["log10p_R"]], 10^o2[["log10p_SPAtest"]]))
   }
 }
+
+# --- (f) p.value_c below the double range (log-scale output) --------------------------------------------------
+# |Z_c| must exceed about 38.6 for the chi-square p-value to underflow, and |Z|^2 is about n r^2 (r the correlation
+# between genotype and phenotype), so this needs more samples than the bundled 1,000: 3,000 simulated samples, a
+# simulated PLINK file (300 independent variants) for step 1, a target T3 with a near-deterministic effect (case
+# probability 0.9 in carriers, 0.02 otherwise) and an unrelated conditioning variant C3. Step 2 uses SPA_fast here.
+# Only the R SPA_fast is checked: this far in the tail SPA_fast and the exact SPA differ by many orders of magnitude
+# (printed for information), a property of SPA_fast that is not about the conditional set-up checked here.
+cat("\n== binary, log-scale p.value_c ==\n")
+set.seed(20261222)
+n3 <- 3000; ids3 <- sprintf("s%04d", seq_len(n3))
+plink3 <- file.path(tmpdir, "sim3k")
+write_plink(plink3, sapply(runif(300, 0.05, 0.5), function(af) rbinom(n3, 2, af)), ids3)
+G_T3 <- rbinom(n3, 2, 0.08); G_C3 <- rbinom(n3, 2, 0.3)
+pheno3 <- file.path(tmpdir, "pheno_sim3k.txt")
+write.table(data.frame(IID = ids3, x1 = rnorm(n3), x2 = rbinom(n3, 1, 0.5), y_binary = rbinom(n3, 1, ifelse(G_T3 > 0, 0.9, 0.02))),
+            pheno3, sep = "\t", quote = FALSE, row.names = FALSE)
+p3 <- file.path(tmpdir, "condspa_log")
+step1("binary", p3, pheno = pheno3, plink = plink3)
+v3 <- write_vcf("L_bin.vcf", cbind(G_T3, G_C3), c(100, 500), sample_ids = ids3)
+out3 <- file.path(tmpdir, "L_bin.txt")
+r3 <- step2(p3, out3, "--condition=1:500:A:C", vcf = v3)
+raw3 <- read.table(out3, header = TRUE, sep = "\t", colClasses = "character")   # keeps "x.yE-nnn" below the double range
+lA <- r3[r3$POS == 100, ]; lraw <- raw3[as.integer(raw3$POS) == 100, ]
+o3 <- oracle_spa_c(p3, lA, G_T3, "binary", ids = ids3)
+cat(sprintf("target: MAC %d, |Z| %.2f, |Z_c| %.2f, p.value %s, p.value_c %s, p.value.NA_c %s\n", lA$AC_Allele2, zstat(lA), zstat_c(lA),
+            lraw$p.value, lraw$p.value_c, lraw$p.value.NA_c))
+cat("target oracle:", fmt_o(o3), "\n")
+expect("binary design: p.value.NA_c below the double range (log-scale branch), step 2 uses SPA_fast",
+       nrow(lA) == 1 && log10p_chr(lraw$p.value.NA_c) < -308 && isTRUE(o3[["fast"]] == 1))
+dl3 <- log10p_chr(lraw$p.value_c) - o3[["log10p_R_fast"]]; dle3 <- log10p_chr(lraw$p.value_c) - o3[["log10p_R"]]
+# The log-scale output has two significant digits ("x.yE-nnn"), up to 0.022 in log10 from rounding alone.
+expect("binary (f) log-scale p.value_c equals the two-sided SPA p-value (fast)", is.finite(dl3) && abs(dl3) < 0.03,
+       sprintf("SAIGE log10 p %.4f, R SPA_fast %.4f, difference %.2g", log10p_chr(lraw$p.value_c), o3[["log10p_R_fast"]], dl3))
+cat(sprintf("  (information) R exact SPA log10 p %.4f, SAIGE minus exact %.3g\n", o3[["log10p_R"]], dle3))
+expect("binary (f) log-scale p.value_c differs from the chi-square p-value (SPA was applied)",
+       abs(log10p_chr(lraw$p.value_c) - log10p_chr(lraw$p.value.NA_c)) > 1)
 finish()

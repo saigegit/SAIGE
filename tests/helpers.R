@@ -14,8 +14,8 @@ tmpdir <- tempfile("saige_test_"); dir.create(tmpdir)
 
 sh <- function(cmd) { rc <- system(cmd); if (rc != 0) stop("command failed: ", cmd, call. = FALSE) }
 
-# Step 1 on the bundled example data. trait: "binary" or "quantitative".
-step1 <- function(trait, prefix, sparse = FALSE, pheno = pheno_file) {
+# Step 1 on the bundled example data (or another PLINK file, `plink`). trait: "binary" or "quantitative".
+step1 <- function(trait, prefix, sparse = FALSE, pheno = pheno_file, plink = plink_prefix) {
   sparse_args <- if (sparse) sprintf(paste("--sparseGRMFile='%s' --sparseGRMSampleIDFile='%s.sampleIDs.txt'",
                                            "--useSparseGRMtoFitNULL=TRUE --useSparseGRMforVarRatio=TRUE"),
                                      sparse_grm, sparse_grm) else ""
@@ -23,7 +23,7 @@ step1 <- function(trait, prefix, sparse = FALSE, pheno = pheno_file) {
     "--phenoCol=y_%s --covarColList=x1,x2 --qCovarColList=x2 --sampleIDColinphenoFile=IID",
     "--traitType=%s --outputPrefix='%s' --nThreads=1 --LOCO=FALSE --isCateVarianceRatio=%s",
     "--IsOverwriteVarianceRatioFile=TRUE %s > '%s.log' 2>&1"),
-    repo, plink_prefix, pheno, trait, trait, prefix, if (sparse) "TRUE" else "FALSE", sparse_args, prefix))
+    repo, plink, pheno, trait, trait, prefix, if (sparse) "TRUE" else "FALSE", sparse_args, prefix))
 }
 
 # Step 2 single-variant test on the bundled VCF. `extra` is appended to the command line.
@@ -122,4 +122,97 @@ swap_vcf <- function(out = file.path(tmpdir, "swapped.vcf.gz")) {
   sh(sprintf("gzip -dc '%s' | %s | bgzip -c > '%s'", vcf_file, awk, out))
   sh(sprintf("tabix -f -C -p vcf '%s'", out))
   out
+}
+
+# --- Saddlepoint approximation (SPA) oracles, independent of SAIGE's C++ code ---------------------------------
+# Two-sided SPA p-value as returned by SAIGE's SPA() / SPA_fast() (src/SPA.cpp): P(S >= q) + P(S <= qinv) with the
+# Lugannani-Rice / Barndorff-Nielsen tail formula at the saddlepoint of each tail. Computed on the natural-log scale
+# (log.p = TRUE returns log p, for p-values below the double range).
+# binary: CGF of sum g*y with y ~ Bernoulli(mu); survival: centred Poisson CGF, as in SAIGE's SPA_survival.
+.spa_cgf <- function(mu, g, trait) {
+  if (trait == "binary") {
+    list(K  = function(t) { gt <- g * t; sum(ifelse(gt > 0, gt + log(mu + (1 - mu) * exp(-gt)), log(1 - mu + mu * exp(gt)))) },
+         K1 = function(t) sum(mu * g / ((1 - mu) * exp(-g * t) + mu)),
+         K2 = function(t) { e <- exp(-g * t); sum((1 - mu) * mu * g^2 * e / ((1 - mu) * e + mu)^2) })
+  } else {
+    list(K  = function(t) sum(mu * (exp(g * t) - 1 - g * t)),
+         K1 = function(t) sum(mu * g * (exp(g * t) - 1)),
+         K2 = function(t) sum(mu * g^2 * exp(g * t)))
+  }
+}
+# Bracket for the saddlepoint equation K'(t) = x by doubling from +-1; at most 50 doublings (|t| up to 2^50),
+# then stop: x is outside (or numerically at the edge of) the support of the score.
+.spa_bracket <- function(f, dir) {
+  b <- dir
+  for (i in 1:50) {
+    v <- f(b)
+    if (!is.finite(v)) stop(sprintf("SPA oracle: K'(t) - x is not finite at t = %g while bracketing the saddlepoint", b), call. = FALSE)
+    if (dir * v >= 0) return(b)
+    b <- 2 * b
+  }
+  stop(sprintf("SPA oracle: no saddlepoint bracket with |t| <= %g (x outside the support of the score?)", abs(b) / 2), call. = FALSE)
+}
+.spa_tail_logp <- function(cgf, x) {
+  f <- function(t) cgf$K1(t) - x
+  z <- uniroot(f, c(.spa_bracket(f, -1), .spa_bracket(f, 1)), tol = 1e-12)$root
+  w <- sign(z) * sqrt(2 * (z * x - cgf$K(z))); v <- z * sqrt(cgf$K2(z))
+  pnorm(w + log(v / w) / w, lower.tail = z < 0, log.p = TRUE)
+}
+.log_add <- function(a, b) { m <- max(a, b); m + log1p(exp(min(a, b) - m)) }
+spa_two_sided <- function(q, qinv, mu, g, trait, log.p = FALSE) {
+  cgf <- .spa_cgf(mu, g, trait)
+  lp <- .log_add(.spa_tail_logp(cgf, q), .spa_tail_logp(cgf, qinv))
+  if (log.p) lp else exp(lp)
+}
+# The same p-value with the SPA_fast approximation that step 2 uses when at least half of the samples are non-carriers
+# (and no sparse GRM): exact CGF for the carriers B, normal for the non-carriers with mean NAmu = m1 - sum_B(mu g) and
+# variance NAsigma = var* - sum_B(mu(1-mu) g^2) (binary) or var* - sum_B(mu g^2) (survival).
+spa_fast_two_sided <- function(q, qinv, mu, g, trait, var2, B, log.p = FALSE) {
+  muB <- mu[B]; gB <- g[B]; cB <- .spa_cgf(muB, gB, trait)
+  if (trait == "binary") {
+    NAmu <- sum(mu * g) - sum(muB * gB); NAs <- var2 - sum(muB * (1 - muB) * gB^2)
+  } else {
+    NAmu <- 0; NAs <- var2 - sum(muB * gB^2)
+  }
+  cgf <- list(K  = function(t) cB$K(t) + NAmu * t + 0.5 * NAs * t^2,
+              K1 = function(t) cB$K1(t) + NAmu + NAs * t,
+              K2 = function(t) cB$K2(t) + NAs)
+  lp <- .log_add(.spa_tail_logp(cgf, q), .spa_tail_logp(cgf, qinv))
+  if (log.p) lp else exp(lp)
+}
+# Independent conditional SPA p-value for one step 2 result row (single-variant test, no sparse GRM, --condition).
+# g: genotype (dosage) vector of the variant; ids: sample IDs of g (reordered to the null model's samples), default the
+# model order. Covariate-adjusted genotype g~ = g - X (X'WX)^-1 X'W g (W = mu(1-mu) binary, mu survival; survival X has
+# the extra intercept column X1_fg used by step 2), q_c = Tstat_c / sqrt(var_c / var*) (+ m1 = sum(mu g~) for binary),
+# with var* = var / variance ratio the variance before the ratio. The ratio is the one step 2 applies: the
+# "null_noXadj" row of the variance ratio file with --is_noadjCov=TRUE (the command-line default; --condition switches
+# is_fastTest off, so the whole run uses it), else the "null" row (noadjCov = FALSE for --is_noadjCov=FALSE).
+# Returns log10 p-values of the exact SPA (log10p_R), the SPA_fast approximation (log10p_R_fast) and, binary only,
+# SPAtest (log10p_SPAtest; NA if SPAtest is not installed), plus `fast` (TRUE when step 2 uses SPA_fast: at least half
+# of the samples are non-carriers), the ratio used, var2 and var_gtilde (the variance of g~ under the null model).
+oracle_spa_c <- function(prefix, row, g, trait, ids = NULL, noadjCov = TRUE) {
+  m <- load_null(prefix); mu <- as.numeric(m$fitted.values)
+  if (!is.null(ids)) { i <- match(as.character(m$sampleID), as.character(ids)); stopifnot(!anyNA(i)); g <- g[i] }
+  X <- if (trait == "survival") m$obj.noK$X1_fg else m$X
+  w <- if (trait == "binary") mu * (1 - mu) else mu
+  gt <- g - as.numeric(X %*% solve(crossprod(X, X * w), crossprod(X, w * g)))
+  vr <- read.table(paste0(prefix, ".varianceRatio.txt"), stringsAsFactors = FALSE)
+  vr_type <- if (noadjCov && any(vr[, 2] == "null_noXadj")) "null_noXadj" else "null"
+  ratio <- as.numeric(vr[vr[, 2] == vr_type, 1][1])
+  var2 <- row$var / ratio
+  s <- row$Tstat_c / sqrt(row$var_c / var2)
+  if (trait == "binary") {
+    m1 <- sum(mu * gt); q <- s + m1; qinv <- m1 - s
+    lp_sat <- if (requireNamespace("SPAtest", quietly = TRUE))
+      log10(SPAtest:::Saddle_Prob(q, mu, gt, Cutoff = 0, alpha = 5e-8)$p.value) else NA
+  } else { q <- s; qinv <- -s; lp_sat <- NA }
+  vg <- if (trait == "binary") sum(mu * (1 - mu) * gt^2) else sum(mu * gt^2)
+  c(log10p_R = spa_two_sided(q, qinv, mu, gt, trait, log.p = TRUE) / log(10), log10p_SPAtest = lp_sat,
+    log10p_R_fast = spa_fast_two_sided(q, qinv, mu, gt, trait, var2, which(g != 0), log.p = TRUE) / log(10),
+    fast = mean(g == 0) >= 0.5, ratio = ratio, var2 = var2, var_gtilde = vg)
+}
+# log10 of a p-value as written by step 2 ("1.234560E-05", or "3.2E-520" on the log scale below the double range).
+log10p_chr <- function(s) {
+  s <- trimws(as.character(s)); e <- grepl("[eE]", s)
+  ifelse(e, log10(as.numeric(sub("[eE].*$", "", s))) + as.numeric(ifelse(e, sub("^.*[eE]", "", s), "0")), log10(as.numeric(s)))
 }
