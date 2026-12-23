@@ -161,7 +161,7 @@ SPAGMMATtest = function(bgenFile = "",
    # Without a variance ratio file the ratio without GRM is set to -1 (Get_Variance_Ratio), and set-based tests use
    # that ratio for markers with MAC above the last cateVarRatioMinMACVecExclude, so their results would be wrong.
    if(groupFile != "" & sparseGRMFile != "" & varianceRatioFile == ""){
-     stop("Set-based tests with a sparse GRM (--groupFile and --sparseGRMFile) require the variance ratio file from step 1. Please specify it with --varianceRatioFile. If step 1 did not write a variance ratio file, re-run step 1 with --skipModelFitting=TRUE, --skipVarianceRatioEstimation=FALSE and a PLINK file to estimate the variance ratios.\n")
+     stop("Set-based tests with a sparse GRM (--groupFile and --sparseGRMFile) require the variance ratio file from step 1. Please specify it with --varianceRatioFile. If step 1 did not write this file, re-run the same step 1 command (same --outputPrefix) with a PLINK file, --sparseGRMFile, --sparseGRMSampleIDFile and these options: --skipModelFitting=TRUE --skipVarianceRatioEstimation=FALSE --useSparseGRMforVarRatio=TRUE --isCateVarianceRatio=TRUE --IsOverwriteVarianceRatioFile=TRUE. The null model is not fitted again. If step 1 then stops because the PLINK file has too few variants in a MAC category, add more variants with a low MAC, or use --isCateVarianceRatio=FALSE to estimate one ratio from variants with MAC of 20 or more.\n")
    }
 
    #time_1 = proc.time()
