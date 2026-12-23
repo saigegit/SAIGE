@@ -138,7 +138,7 @@ mean, p-value based on traditional score test is returned. Default value is 2.")
   make_option("--max_MAC_for_ER", type="numeric", default=4,
     help="p-values of genetic variants with MAC <= max_MAC_for_ER will be calculated via efficient resampling. [default=4]"),
   make_option("--nThreads", type="integer", default=1,
-    help="Optional. Number of threads (CPUs) to use [default=1]."),
+    help="Optional. Number of threads (CPUs) to use for single-variant tests with --idstoIncludeFile: the ID list is split into this many parts, which are analyzed in parallel and joined. The parts are kept as <SAIGEOutputFile>.part_*. Other analyses use one thread [default=1]."),
  make_option("--subSampleFile", type="character",default="",
     help="Path to the file that contains one column for IDs of samples that are included in Step 1 and will be also included in Step 2. This option is used when any sample included in Step 1 but does not have dosages/genotypes for Step 2. Please make sure it contains one column of sample IDs that will be used for subsetting samples from the Step 1 results for Step 2 jobs. Note: Thi option has not been fully evaluated. If more than 5% of the samples in Step 1 are missing in Step 2, please consider re-run Step 1. ")
 )
@@ -196,7 +196,13 @@ print("opt$r.corr")
 print(opt$r.corr)
 
 nThreads = opt$nThreads
-if(nThreads == 1){
+# Several threads are only implemented for single-variant tests with --idstoIncludeFile, by splitting the ID list.
+# In set-based tests this would divide the sets.
+useThreads = nThreads > 1 & opt$idstoIncludeFile != "" & opt$groupFile == ""
+if(nThreads != 1 & !useThreads){
+  cat("NOTE: --nThreads > 1 is only used for single-variant tests with --idstoIncludeFile and without --groupFile. The analysis is run with one thread.\n")
+}
+if(!useThreads){
   SPAGMMATtest(vcfFile=opt$vcfFile,
              vcfFileIndex=opt$vcfFileIndex,
              vcfField=opt$vcfField,
@@ -261,26 +267,30 @@ if(nThreads == 1){
 	     is_noadjCov = opt$is_noadjCov)
 
 
-}else{ #if(nThreads == 1)
-  if(opt$idstoIncludeFile != ""){
+}else{ #if(!useThreads)
     Check_File_Exist(opt$idstoIncludeFile, "idstoIncludeFile")
-    total_lines <- as.numeric(system(paste("wc -l < ", opt$idstoIncludeFile), intern = TRUE))
-    lines_per_chunk <- total_lines %/% opt$nThreads
-    # Calculate the number of digits needed for the suffix
-    num_digits <- ceiling(log10(nThreads))  # Calculate the required number of digits
-    # Create the split command with dynamic numeric suffixes
-    file_name <- basename(opt$idstoIncludeFile)
-    dir_path <- dirname(opt$SAIGEOutputFile)
-    split_command <- paste("split -l", lines_per_chunk, paste("-a", num_digits, sep=""), "-d", opt$idstoIncludeFile, paste(dir_path, "/", file_name,"_", sep = ""))
-    print(split_command)
-    # Execute the command
-    system(split_command)
-    split_files <- list.files(path = dir_path, pattern = paste("^", file_name, "_", sep = ""), full.names = TRUE)
-    suffixes <- sapply(basename(split_files), function(file) {
-  	sub("^.*_(.*)$", "\\1", file)  # Extract the suffix part after the last underscore
-    })
+    outFile <- path.expand(opt$SAIGEOutputFile)
+    # Split the ID list, in its order and without empty lines and repeated IDs, into at most nThreads parts of about equal size
+    ids <- unique(readLines(opt$idstoIncludeFile, warn = FALSE))
+    ids <- ids[nzchar(ids)]
+    if(length(ids) == 0) stop("No variant IDs are found in ", opt$idstoIncludeFile)
+    nParts <- min(nThreads, length(ids))
+    ids_parts <- split(ids, ceiling(as.numeric(seq_along(ids)) * nParts / length(ids)))
+    output_files <- paste0(outFile, ".part_", formatC(seq_len(nParts), width = nchar(nParts), flag = "0", format = "d"))
+    split_files <- paste0(output_files, ".ids")
+    # With --is_overwrite_output=FALSE, the finished parts of an earlier run with the same IDs are kept. The others start again.
+    same_ids <- mapply(function(f, x) file.exists(f) && identical(readLines(f), x), split_files, ids_parts)
+    if(file.exists(outFile)){
+      if(!opt$is_overwrite_output & !all(same_ids)) stop("The output file ", outFile, " already exists. Use another --SAIGEOutputFile or --is_overwrite_output=TRUE.")
+      file.remove(outFile)  # written again at the end, only if all parts are complete
+    }
+    index_files <- paste0(output_files, ".index")
+    finished <- !opt$is_overwrite_output & same_ids & file.exists(output_files) &
+      vapply(index_files, function(f) file.exists(f) && "Have completed the analyses of all chunks." %in% readLines(f), TRUE)
+    unlink(c(output_files[!finished], index_files[!finished]), expand = FALSE)
+    invisible(mapply(writeLines, ids_parts, split_files))
+    cat(length(ids), "variant IDs are analyzed in", nParts, "parts:", output_files[1], "...;", sum(finished), "of them are kept from an earlier run\n")
 
-    output_files = paste0(opt$SAIGEOutputFile, suffixes)
     fixed_params <- list(vcfFile=opt$vcfFile,
              vcfFileIndex=opt$vcfFileIndex,
              vcfField=opt$vcfField,
@@ -347,21 +357,34 @@ if(nThreads == 1){
   	c(fixed_params, list(SAIGEOutputFile = SAIGEOutputFile, idstoIncludeFile = idstoIncludeFile))  # Combine fixed and variable params
 	}, output_files, split_files, SIMPLIFY = FALSE)
 
-	mclapply(param_list, function(params) {
-  	do.call(SPAGMMATtest, params)  # Unpack the parameters and call the function
-	}, mc.cores = nThreads)
+	# Each worker returns "done", "no variants" (none of the IDs of this part can be tested, for example because they are on
+	# another chromosome than --chrom; with one thread they are left out as well) or its error message.
+	# A worker that was killed returns NULL.
+	status <- rep("done", nParts)
+	results <- mclapply(param_list[!finished], function(params) {
+	  tryCatch({
+	    do.call(SPAGMMATtest, params)  # Unpack the parameters and call the function
+	    "done"
+	  }, error = function(e) if(grepl("^No (selected )?markers .*are (found|left)", conditionMessage(e))) "no variants" else conditionMessage(e))
+	}, mc.cores = max(1, sum(!finished)))
+	status[!finished] <- vapply(results, function(x) if(is.null(x)) "the worker process ended without a result (killed, for example because of too little memory?)" else as.character(x)[1], "")
 
-	
-	sorted_files <- sort(output_files)
-        system(paste0("cat ", sorted_files[1], " > ", opt$SAIGEOutputFile))
-	for(i in 2:length(sorted_files)){
-		 system(paste0("tail -n +2 ", sorted_files[i], ">> ", opt$SAIGEOutputFile))
+	failed <- !(status %in% c("done", "no variants"))
+	if(any(failed)){
+	  stop(sum(failed), " of ", nParts, " parts failed, so ", outFile, " is not written.\n", paste0(output_files[failed], ": ", status[failed], collapse = "\n"))
 	}
-	} # if(opt$idstoIncludeFile != ""){
+	if(all(status == "no variants")) stop("No markers of ", opt$idstoIncludeFile, " are found")
+	if(any(status == "no variants")) cat("No variants to test in", paste(output_files[status == "no variants"], collapse = ", "), "\n")
 
+	# Join the parts, with the header of the first one
+	done_files <- output_files[status == "done"]
+	joined <- paste0(outFile, ".part_joined")
+	for(i in seq_along(done_files)){
+	  rc <- system(paste(if(i == 1) "cat" else "tail -n +2", shQuote(done_files[i]), if(i == 1) ">" else ">>", shQuote(joined)))
+	  if(rc != 0) stop("The parts could not be joined into ", joined)
+	}
+	if(!file.rename(joined, outFile)) stop("The output file ", outFile, " can't be written")
   }
-
-
 
 
 

@@ -2501,9 +2501,20 @@ void closeGenoFile(std::string & t_genoType)
   }
 }
 
+// The output streams stay open between calls. Everything written is flushed at once: a worker process of mclapply()
+// (step 2 with --nThreads > 1) ends without flushing C++ streams, and the .index file for restarting a run must not be
+// ahead of the results on disk.
+void flushOutfile(std::ofstream & t_OutFile){
+	if(!t_OutFile.is_open()){return;}
+	if(!t_OutFile.flush()){
+		Rcpp::stop("The results could not be written to the output file. Is the disk full?");
+	}
+}
+
 // [[Rcpp::export]]
 bool openOutfile(std::string t_traitType, bool isappend){
 	bool isopen;
+	if(OutFile.is_open()){OutFile.close();}   // from an earlier call in the same R session
 	if(!isappend){
 	OutFile.open(g_outputFilePrefixGroup.c_str());
 	isopen = OutFile.is_open();
@@ -2526,12 +2537,14 @@ bool openOutfile(std::string t_traitType, bool isappend){
 	OutFile.open(g_outputFilePrefixGroup.c_str(), std::ofstream::out | std::ofstream::app) ;				
 	isopen = OutFile.is_open();
      }
+     if(isopen){flushOutfile(OutFile);}
      return(isopen);
 }
 
 // [[Rcpp::export]]
 bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, bool isappend, bool t_isMoreOutput){
         bool isopen;
+     if(OutFile_singleInGroup.is_open()){OutFile_singleInGroup.close();}
      if(!isappend){
         OutFile_singleInGroup.open(g_outputFilePrefixSingleInGroup.c_str());
 	isopen = OutFile_singleInGroup.is_open();
@@ -2581,6 +2594,7 @@ bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, boo
     //if(t_testType != "BURDEN" && t_isfastTest){
     //  OutFile_singleInGroup_temp.open(g_outputFilePrefixSingleInGroup_temp.c_str(), std::ofstream::out | std::ofstream::app);
     //}
+      if(isopen){flushOutfile(OutFile_singleInGroup);}
       return(isopen);
 }
 
@@ -2588,6 +2602,7 @@ bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, boo
 // [[Rcpp::export]]
 bool openOutfile_single(std::string t_traitType, bool t_isImputation, bool isappend, bool t_isMoreOutput){
       bool isopen;
+      if(OutFile_single.is_open()){OutFile_single.close();}
       if(!isappend){
         OutFile_single.open(g_outputFilePrefixSingle.c_str());
         isopen = OutFile_single.is_open();
@@ -2641,6 +2656,7 @@ bool openOutfile_single(std::string t_traitType, bool t_isImputation, bool isapp
         isopen = OutFile_single.is_open();
      }
 
+     if(isopen){flushOutfile(OutFile_single);}
      return(isopen);
 }
 
@@ -2772,6 +2788,7 @@ void writeOutfile_single(bool t_isMoreOutput,
                 }
         }
   }
+  flushOutfile(OutFile_single);
   std::cout << numtest << " markers were tested." << std::endl;
   if(t_traitType == "binary"){
       if(t_isFirth){
@@ -2890,6 +2907,7 @@ void writeOutfile_BURDEN(std::string regionName,
      }
      OutFile << "NA\t";
      OutFile << "NA\n";	
+     flushOutfile(OutFile);
 }
 
 
@@ -3023,6 +3041,7 @@ int writeOutfile_singleInGroup(bool t_isMoreOutput,
                 }
         }
   }
+  flushOutfile(t_OutFile_singleInGroup);
   return(numofUR);
 
 }
@@ -3040,6 +3059,7 @@ void copy_singleInGroup(){
   {
     OutFile_singleInGroup << str << "\n"; 	
   }
+  flushOutfile(OutFile_singleInGroup);
   ini_file.close();
 }
 
