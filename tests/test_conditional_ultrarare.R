@@ -6,6 +6,8 @@
 #   Score_c = T1 - V12 V22^-1 T2, Phi_c = V11 - V12 V22^-1 V21; Burden, SKAT and SKAT-O p-values from these.
 # UR:  a mask of ultra-rare variants only, all weights 1, conditioning on one of them; also without a weight line and with
 #      --is_no_weight_in_groupTest=TRUE.   MIX: the same variants (weight 2) and three more frequent ones (weight 0.5).
+# Binary trait: the results of UR and MIX must not depend on the weight of the conditioning variant either (default, 5), because
+# conditional results with group-file weights need this correction and that of test_conditional_weights_binary.R together.
 # The variance ratio is set to 1 and, for the binary trait, all |Z| < 2, so that the saddlepoint adjustment of Phi does nothing
 # and the dense calculation is exact, except for the Burden test: SKAT computes it with rho = 0.999 instead of 1 (0.1% here;
 # tolerance 0.5%).
@@ -42,9 +44,9 @@ for (tr in c("quantitative", "binary")) {
       BETA_Burden_cond = sum(Sc) / sum(diag(Phi)), SE_Burden_cond = sqrt(sum(Phi)) / sum(diag(Phi)))
   }
   U <- do.call(pmax, lapply(ur, geno, ids = ids)); stopifnot(all(sapply(ur, function(q) sum(geno(q, ids))) <= 10))
-  run <- function(name, grp_file, extra = "") step2_args(p, file.path(tmpdir, paste0(tr, name, ".txt")),
+  run <- function(name, grp_file, extra = "", w_cond = "--weights_for_condition=1") step2_args(p, file.path(tmpdir, paste0(tr, name, ".txt")),
     sprintf(paste("--vcfFile='%s' --vcfFileIndex='%s.csi' --vcfField=GT --chrom=1 --minMAF=0 --minMAC=0.5 --groupFile='%s' --annotation_in_groupTest=lof",
-                  "--maxMAF_in_groupTest=0.5 --condition=1:%d:A:C --weights_for_condition=1 %s"), vcf_file, vcf_file, grp_file, cond, extra))[1, ]
+                  "--maxMAF_in_groupTest=0.5 --condition=1:%d:A:C %s %s"), vcf_file, vcf_file, grp_file, cond, w_cond, extra))[1, ]
   cmp <- function(name, x, o, cols) {
     print(rbind(SAIGE = unlist(x[cols]), dense = o[cols]), digits = 5)
     for (k in cols) expect(sprintf("%s %s: %s vs dense", tr, name, k), isTRUE(abs(x[[k]] / o[[k]] - 1) < 5e-3), sprintf("%.5g vs %.5g", x[[k]], o[[k]]))
@@ -52,9 +54,14 @@ for (tr in c("quantitative", "binary")) {
   pv <- c("Pvalue", "Pvalue_Burden", "Pvalue_SKAT", "Pvalue_cond", "Pvalue_Burden_cond", "Pvalue_SKAT_cond")
   # BETA_Burden_cond is not compared for the one-marker mask: for a quantitative trait it has a separate rounding error (#226)
   oU <- dense(cbind(U), 1)
-  cmp("UR", run("ur", grp("ur.grp", ur, rep(1, length(ur)))), oU, pv)
+  cmp("UR", r_ur <- run("ur", g_ur <- grp("ur.grp", ur, rep(1, length(ur)))), oU, pv)
   cmp("UR, --is_no_weight_in_groupTest", run("urnw", grp("urnw.grp", ur), "--is_no_weight_in_groupTest=TRUE"), oU, pv)
-  cmp("MIX", run("mix", grp("mix.grp", c(ur, common), rep(c(2, 0.5), c(length(ur), length(common))))),
+  cmp("MIX", r_mix <- run("mix", g_mix <- grp("mix.grp", c(ur, common), rep(c(2, 0.5), c(length(ur), length(common))))),
       dense(cbind(sapply(common, geno, ids = ids), 2 * U), c(rep(0.5, length(common)), 1)), c(pv, "BETA_Burden_cond", "SE_Burden_cond"))
+  if (tr == "binary") for (w in c("", "--weights_for_condition=5")) for (s in c("UR", "MIX")) {
+    x <- run("w", if (s == "UR") g_ur else g_mix, w_cond = w); r1 <- if (s == "UR") r_ur else r_mix
+    a <- max_dlogp(unlist(x[pv]), unlist(r1[pv]))
+    expect(sprintf("binary %s: %s = weight 1", s, if (w == "") "default conditioning weight" else w), isTRUE(a < 1e-4), sprintf("max diff -log10 p %.2g", a))
+  }
 }
 finish()
