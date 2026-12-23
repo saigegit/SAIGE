@@ -1,4 +1,4 @@
-SAIGE 1.5.5 corrects conditional analysis p-values (`--condition`) for binary and survival traits; other analyses are unchanged. See [NEWS.md](NEWS.md) for details.
+SAIGE 1.5.6 corrects several errors, mostly in set-based tests (`--groupFile`) and conditional tests (`--condition`). Some of them gave wrong or missing results without a message: see [NEWS.md](NEWS.md) for the list of results that should be run again. SAIGE 1.5.5 corrected conditional p-values for binary and survival traits.
 
 > **Important (2026-11-17): SAIGE 1.5.3 fixes three bugs** (details in [NEWS.md](NEWS.md)): (1) deflated step 2 p-values at ALT-major variants with `--is_noadjCov=TRUE` in 1.4.5-1.5.2 when no sparse GRM is used or with `--is_fastTest=TRUE` (#197, #206; workaround for older versions: `--is_noadjCov=FALSE`); (2) step 2 with `--sparseGRMFile` used only half of the sparse GRM; (3) an uninitialised variable in the step 1 PLINK genotype packing (#208). Please update and re-run step 2 (and step 1 for PLINK input if variance ratios matter).
 
@@ -30,7 +30,8 @@ Suggested use:
 - `--is_fastTest` is also switched off for conditional analysis, when no variance ratio file is found, and when
   `--pval_cutoff_for_fastTest=0`.
 
-Set-based (region) tests with `--sparseGRMFile` use the sparse GRM only for minor allele counts (MAC) up to the largest
+Set-based (region) tests with `--sparseGRMFile` need the variance ratio file from step 1 (`--varianceRatioFile`); step 2
+stops with an error without it. They use the sparse GRM only for minor allele counts (MAC) up to the largest
 `--cateVarRatioMinMACVecExclude` value (20.5 by default). Above that they use the covariate-adjusted test without the GRM,
 with the variance ratio from step 1. In SKAT-O tests this is decided for each variant (and for the collapsed ultra-rare
 variants); in Burden-only tests (`--r.corr=1`), by the MAC of each mask.
