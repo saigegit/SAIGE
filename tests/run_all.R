@@ -5,7 +5,7 @@
 # --quick skips the slowest tests (reference values and the allele-swap VCF test).
 a <- commandArgs(trailingOnly = TRUE); quick <- "--quick" %in% a
 repo <- normalizePath(".")
-tests <- c("test_oracle_nosparse.R", "test_fast_test_auto.R", "test_group_fast_test.R", "test_sparse_grm_symmetric.R", "test_conditional_phi.R", "test_oracle_conditional.R", "test_oracle_conditional_sparse.R", "test_oracle_conditional_region.R", "test_oracle_conditional_region_binary.R", "test_conditional_spa.R", "test_signal.R", "test_plink_first_variant.R", "test_bgen_id_include.R", "test_conditional_ultrarare.R", "test_weights_beta.R", "test_conditional_weights_binary.R", "test_group_needs_variance_ratio.R", "test_nthreads_output.R", "test_vcf_single_position.R",
+tests <- c("test_oracle_nosparse.R", "test_fast_test_auto.R", "test_group_fast_test.R", "test_sparse_grm_symmetric.R", "test_conditional_phi.R", "test_oracle_conditional.R", "test_oracle_conditional_sparse.R", "test_oracle_conditional_region.R", "test_oracle_conditional_region_binary.R", "test_conditional_spa.R", "test_signal.R", "test_plink_first_variant.R", "test_bgen_id_include.R", "test_conditional_ultrarare.R", "test_weights_beta.R", "test_conditional_weights_binary.R", "test_group_needs_variance_ratio.R", "test_nthreads_output.R", "test_vcf_single_position.R", "test_survival_set_stop.R",
            if (!quick) c("test_allele_swap.R", "test_reference_values.R"))
 status <- sapply(tests, function(t) {
   cat("\n=== ", t, " ===\n", sep = ""); t0 <- Sys.time()

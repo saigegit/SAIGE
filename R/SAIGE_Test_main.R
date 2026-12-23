@@ -248,6 +248,11 @@ SPAGMMATtest = function(bgenFile = "",
     	obj.model = ReadModel_subsample(GMMATmodelFile, chrom, LOCO, is_Firth_beta, subSampleFile) #readInGLMM.R	
     }
 
+    # No output file has been created or overwritten up to this point
+    if(isGroupTest && obj.model$traitType == "survival"){
+        stop("Set-based tests (--groupFile) are not supported for survival traits. Please use single-variant tests.")
+    }
+
 
        #time_4 = proc.time()
 
