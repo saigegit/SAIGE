@@ -25,7 +25,7 @@
 #' @param impute_method character. Imputation method for missing dosages. best_guess, mean or minor. best_guess: missing dosages imputed as best guessed genotyes round(2*allele frequency). mean: missing dosages are imputed as mean (2*allele frequency). minor: missing dosages are imputed as minor allele homozygotes. By default, minor
 #' @param LOCO logical. Whether to apply the leave-one-chromosome-out option. If TRUE, --chrom is required. By default, TRUE
 #' @param GMMATmodelFile character. Path to the input file containing the glmm model, which is output from previous step. Will be used by load()
-#' @param varianceRatioFile character. Path to the input file containing the variance ratio, which is output from the previous step
+#' @param varianceRatioFile character. Path to the input file containing the variance ratio, which is output from the previous step. Required for set-based tests (groupFile) with a sparse GRM (sparseGRMFile)
 #' @param SAIGEOutputFile character. Prefix of the output files containing assoc test results
 #' @param markers_per_chunk character. Number of markers to be tested and output in each chunk in the single-variant assoc tests. By default, 10000
 #' @param groups_per_chunk character. Number of groups/sets to be read in and tested in each chunk in the set-based assoc tests. By default, 100
@@ -157,6 +157,12 @@ SPAGMMATtest = function(bgenFile = "",
 		     minGroupMAC_in_BurdenTest = minGroupMAC_in_BurdenTest,
 		     max_MAC_use_ER = max_MAC_use_ER
 		     )
+
+   # Without a variance ratio file the ratio without GRM is set to -1 (Get_Variance_Ratio), and set-based tests use
+   # that ratio for markers with MAC above the last cateVarRatioMinMACVecExclude, so their results would be wrong.
+   if(groupFile != "" & sparseGRMFile != "" & varianceRatioFile == ""){
+     stop("Set-based tests with a sparse GRM (--groupFile and --sparseGRMFile) require the variance ratio file from step 1. Please specify it with --varianceRatioFile. If step 1 did not write this file, re-run the same step 1 command (same --outputPrefix) with a PLINK file, --sparseGRMFile, --sparseGRMSampleIDFile and these options: --skipModelFitting=TRUE --skipVarianceRatioEstimation=FALSE --useSparseGRMforVarRatio=TRUE --isCateVarianceRatio=TRUE --IsOverwriteVarianceRatioFile=TRUE. The null model is not fitted again. If step 1 then stops because the PLINK file has too few variants in a MAC category, add more variants with a low MAC, or use --isCateVarianceRatio=FALSE to estimate one ratio from variants with MAC of 20 or more.\n")
+   }
 
    #time_1 = proc.time()
     #if(file.exists(SAIGEOutputFile)) {print("ok -2 file exist")} 

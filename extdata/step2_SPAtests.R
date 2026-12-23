@@ -66,7 +66,7 @@ option_list <- list(
   make_option("--GMMATmodelFile", type="character",default="",
     help="Path to the input file containing the glmm model, which is output from previous step. Will be used by load()"),
   make_option("--varianceRatioFile", type="character",default="",
-    help="Path to the input file containing the variance ratio, which is output from the previous step"),
+    help="Path to the input file containing the variance ratio, which is output from the previous step. Required for set-based tests (--groupFile) with a sparse GRM (--sparseGRMFile): step 2 stops with an error if it is missing."),
   make_option("--SAIGEOutputFile", type="character", default="",
     help="Path to the output file containing assoc test results"),
   make_option("--markers_per_chunk", type="numeric",default=10000,
