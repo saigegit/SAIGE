@@ -40,7 +40,7 @@ option_list <- list(
   make_option("--AlleleOrder", type="character",default="alt-first",
     help="alt-first or ref-first for bgen or PLINK files"),
   make_option("--idstoIncludeFile", type="character",default="",
-    help="Path to a file containing variant ids to be included from the dosage file. The file does not have a header and each line is for a marker ID. Format of the marker ids: for PLINK input (--bedFile), the ID in the second column of the bim file; for BGEN input, chr:pos:ref:alt or rsID; for VCF/BCF/SAV input, chr:pos:ref:alt. Not supported for --pgenPrefix. For VCF/BCF/SAV input, the list should only contain variants on the chromosome given by --chrom (known issue: variants on other chromosomes can be tested as well)."),
+    help="Path to a file containing variant ids to be included from the dosage file. The file does not have a header and each line is for a marker ID. Format of the marker ids: for PLINK input (--bedFile), the ID in the second column of the bim file; for BGEN input, chr:pos:ref:alt or rsID; for VCF/BCF/SAV input, chr:pos:ref:alt. Not supported for --pgenPrefix. For VCF/BCF/SAV input, the list must be sorted by position as in the genotype file (otherwise variants can be left out without a message) and should only contain variants on the chromosome given by --chrom (known issue: variants on other chromosomes can be tested as well)."),
   make_option("--rangestoIncludeFile", type="character",default="",
     help="Path to a file containing genome regions to be included from the dosage file. The file contains three columns for chromosome, start, and end respectively with no header. Note for vcf and sav files, only the first line in the file will be used."),
   make_option("--chrom", type="character",default="",
@@ -276,8 +276,9 @@ if(!useThreads){
     if(length(ids) == 0) stop("No variant IDs are found in ", opt$idstoIncludeFile)
     nParts <- min(nThreads, length(ids))
     ids_parts <- split(ids, ceiling(as.numeric(seq_along(ids)) * nParts / length(ids)))
-    # In VCF and SAV files, a list with only one position on a chromosome finds nothing, which can happen in a short part.
-    # As for --condition, an ID that does not exist (2 bases after the last one) is added for each chromosome of a part.
+    # VCF, BCF and SAV input: as for --condition, an ID that does not exist (2 bases after the last one) is added for each
+    # chromosome of a part, so that no part has only one position on a chromosome. Up to 1.5.5 such a list found nothing in VCF
+    # and BCF files. This is fixed in variant_group_iterator.hpp (site_info_to_region); the extra ID adds no row to the output.
     if(opt$vcfFile != "" || opt$savFile != "") ids_parts <- lapply(ids_parts, function(x){
       chr <- sub(":.*", "", x)
       last <- which(chr != c(chr[-1], ""))
