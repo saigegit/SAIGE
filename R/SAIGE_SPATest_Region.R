@@ -331,31 +331,34 @@ SAIGE.Region = function(mu,
       annolistsub = region$annoVec
       regionName = names(RegionList)[mth]
       i = i + 1
+      if (genoType == "vcf" & !is.null(region$SNP) & length(annolistsub) > 0) {
+        SNP = region$SNP
+        SNPlist = paste(c(regionName, SNP), collapse = "\t")
+        if (length(SNP) == 1) {
+          fakem = strsplit(SNP, split = ":")[[1]]
+          fakemb = paste(c(fakem[1], as.numeric(fakem[2]) + 2, "N", "N"), collapse =
+                           ":")
+          SNPlisttemp = paste(c(SNPlist, fakemb), collapse = "\t")
+          set_iterator_inVcf(SNPlisttemp, chrom1, 1, 250000000)
+        } else {
+          set_iterator_inVcf(SNPlist, chrom1, 1, 250000000)
+        }
+        
+        isVcfEnd =  check_Vcf_end()
+        if (!isVcfEnd) {
+          region$genoIndex = rep("0", length(SNP))
+          region$genoIndex_prev = rep("0", length(SNP))
+        } else {
+          warning("No markers in region ",
+                  regionName,
+                  " are found in the VCF file")
+          # Handle it as an empty region. Do not use `next`: if this is the last region of the chunk, the results of
+          # the chunk must still be written below.
+          region$SNP = NULL
+        }
+      }
       if (!is.null(region$SNP) & length(annolistsub) > 0) {
         SNP = region$SNP
-        if (genoType == "vcf") {
-          SNPlist = paste(c(regionName, SNP), collapse = "\t")
-          if (length(SNP) == 1) {
-            fakem = strsplit(SNP, split = ":")[[1]]
-            fakemb = paste(c(fakem[1], as.numeric(fakem[2]) + 2, "N", "N"), collapse =
-                             ":")
-            SNPlisttemp = paste(c(SNPlist, fakemb), collapse = "\t")
-            set_iterator_inVcf(SNPlisttemp, chrom1, 1, 250000000)
-          } else {
-            set_iterator_inVcf(SNPlist, chrom1, 1, 250000000)
-          }
-          
-          isVcfEnd =  check_Vcf_end()
-          if (!isVcfEnd) {
-            region$genoIndex = rep("0", length(SNP))
-            region$genoIndex_prev = rep("0", length(SNP))
-          } else {
-            warning("No markers in region ",
-                    regionName,
-                    " are found in the VCF file")
-            next
-          }
-        }
         
         if (is_no_weight_in_groupTest) {
           WEIGHT = rep(1, length(SNP))
@@ -1145,7 +1148,8 @@ SAIGE.Region = function(mu,
         #cat("n1 is ", n1, "\n")
         #cat("n2 is ", n2, "\n")
         if (regionTestType != "BURDEN") {
-          if (Start) {
+          # also start the file if all regions of the earlier chunks were empty
+          if (Start | file.size(OutputFile) == 0) {
             if (!is.null(pval.Region.all)) {
               fwrite(
                 pval.Region.all,
