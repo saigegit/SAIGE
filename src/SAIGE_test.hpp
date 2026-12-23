@@ -55,6 +55,7 @@ class SAIGEClass
       bool m_isnoadjCov;
       bool m_isnoadjCov_cur;
       double m_pval_cutoff_for_fastTest; 
+      std::string m_testName;   // variant or set being tested, for error messages
       double m_SPA_Cutoff;
       //arma::umat m_locationMat;
       //arma::vec m_valueVec;

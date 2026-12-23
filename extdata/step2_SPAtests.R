@@ -136,7 +136,7 @@ mean, p-value based on traditional score test is returned. Default value is 2.")
   make_option("--is_noadjCov", type="logical", default=TRUE,
         help="Whether to use the fast score test that does not regress covariates out of the genotype. Only used when the sparse GRM is not used for the test (no --sparseGRMFile, or the first pass of --is_fastTest=TRUE). If FALSE and no --sparseGRMFile is given, --is_fastTest is ignored. See the README for the option combinations. [default=TRUE]"),
   make_option("--max_MAC_for_ER", type="numeric", default=4,
-    help="p-values of genetic variants with MAC <= max_MAC_for_ER will be calculated via efficient resampling. [default=4]"),
+    help="p-values of genetic variants with MAC <= max_MAC_for_ER will be calculated via efficient resampling (exact test). It can be used for up to 20 samples with non-zero dosage; for more, step 2 stops with an error message. [default=4]"),
   make_option("--nThreads", type="integer", default=1,
     help="Optional. Number of threads (CPUs) to use for single-variant tests with --idstoIncludeFile: the ID list is split into this many parts, which are analyzed in parallel and joined. The parts are kept as <SAIGEOutputFile>.part_*. Other analyses, including --groupFile and --condition, use one thread [default=1]."),
  make_option("--subSampleFile", type="character",default="",

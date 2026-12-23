@@ -391,6 +391,7 @@ void mainMarkerInCPP(
 
     std::string pds = std::to_string(pd); 
     std::string info = chr+":"+pds+":"+ref+":"+alt;
+    ptr_gSAIGEobj->m_testName = "variant " + info;
 
     chrVec.at(i) = chr;
     posVec.at(i) = pds;
@@ -1270,6 +1271,7 @@ Rcpp::List mainRegionInCPP(
     }	    
     std::string pds = std::to_string(pd);
     std::string info = chr+":"+std::to_string(pd)+":"+ref+":"+alt;
+    ptr_gSAIGEobj->m_testName = "variant " + info;
 
     double MAF = std::min(altFreq, 1 - altFreq);
     double w0;
@@ -1570,6 +1572,7 @@ if(i2 > 0){
     	  std::string chr, ref, alt, marker;
     	  bool flip = false;
 	  std::string info = "UR";	
+	  ptr_gSAIGEobj->m_testName = "the combined ultra-rare variants of set " + regionName;
     	  double MAF = std::min(altFreq, 1 - altFreq);
 	  double w0 = 1;	// weights from the group file are already applied when the ultra-rare variants are collapsed
 	  double MAC = MAF * 2 * t_n * (1 - missingRate);
@@ -1900,6 +1903,7 @@ if(t_regionTestType == "BURDEN"){
         std::string chr, ref, alt, marker;
         bool flip = false;
         std::string info = "UR";
+        ptr_gSAIGEobj->m_testName = "the Burden test of set " + regionName;
         //double MAF = std::min(altFreq, 1 - altFreq);
         double w0;
         //double MAC = MAF * 2 * t_n * (1 - missingRate);
@@ -2289,6 +2293,7 @@ void assign_conditionMarkers_factors(
     }
 
     std::string info = chr+":"+std::to_string(pd)+"_"+ref+"/"+alt;
+    ptr_gSAIGEobj->m_testName = "conditioning variant " + info;
 
   double MAF = std::min(altFreq, 1 - altFreq);
   double MAC = MAF * 2 * t_n * (1 - missingRate);
