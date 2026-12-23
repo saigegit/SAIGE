@@ -1055,6 +1055,11 @@ Rcpp::List mainRegionInCPP(
 {
 
 
+  // With t_isFastTest, SAIGE.Region() sets m_flagSparseGRM_cur to false before the first pass over a region and to
+  // true before the second pass. Keep the value now: it decides below whether the results are written, and
+  // m_flagSparseGRM_cur itself is changed for each marker and mask depending on MAC.
+  const bool isSecondPass = ptr_gSAIGEobj->m_flagSparseGRM_cur;
+
   //create the output list
   Rcpp::List OutList = Rcpp::List::create();
   //arma::vec timeoutput1 = getTime();
@@ -1987,7 +1992,7 @@ if(t_regionTestType == "BURDEN"){
 	   if(!t_isFastTest){
 		iswriteOutput = true;
 	   }else{
-		if(ptr_gSAIGEobj->m_flagSparseGRM_cur){
+		if(isSecondPass){
 			iswriteOutput = true;
 		}else{
 		  if(cctpval >= 0.1){
@@ -2061,7 +2066,7 @@ if(t_regionTestType == "BURDEN"){
     if(!t_isFastTest){
             iswriteOutput = true;
      }else{
-        if(ptr_gSAIGEobj->m_flagSparseGRM_cur){
+        if(isSecondPass){
             iswriteOutput = true;
         }
      }

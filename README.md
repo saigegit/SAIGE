@@ -20,14 +20,20 @@ What step 2 does for single-variant tests, by option combination:
 Suggested use:
 
 - **Related samples:** give `--sparseGRMFile` (and its sample ID file) so that relatedness is modelled in the tests.
-  For large data sets add `--is_fastTest=TRUE`; it skips the sparse-GRM test for variants that are clearly not significant, and tests common variants without the GRM (see the table).
+  For single-variant tests on large data sets add `--is_fastTest=TRUE`; it skips the sparse-GRM test for variants that are clearly not significant, and tests common variants without the GRM (see the table).
 - **Unrelated samples, or no sparse GRM available:** the defaults (`--is_noadjCov=TRUE`, no `--is_fastTest`) are fine.
 - Use `--is_noadjCov=FALSE` only when you want the full covariate-adjusted test for every variant
   and are not using `--is_fastTest`.
+- `--is_fastTest` is for single-variant tests only. It is not used for set-based tests (`--groupFile`); if you give
+  `--is_fastTest=TRUE`, it is switched off and a message is printed. For set-based tests run with SAIGE 1.4.9 - 1.5.5,
+  see [NEWS.md](NEWS.md) (#213) to check whether your options are affected.
 - `--is_fastTest` is also switched off for conditional analysis, when no variance ratio file is found, and when
   `--pval_cutoff_for_fastTest=0`.
 
-Set-based (region) tests with a sparse GRM always use the sparse GRM.
+Set-based (region) tests with `--sparseGRMFile` use the sparse GRM only for minor allele counts (MAC) up to the largest
+`--cateVarRatioMinMACVecExclude` value (20.5 by default). Above that they use the covariate-adjusted test without the GRM,
+with the variance ratio from step 1. In SKAT-O tests this is decided for each variant (and for the collapsed ultra-rare
+variants); in Burden-only tests (`--r.corr=1`), by the MAC of each mask.
 
 SAIGE is an R package developed with Rcpp for genome-wide association tests in large-scale data sets and biobanks. The method
 

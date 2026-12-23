@@ -334,11 +334,17 @@ SPAGMMATtest = function(bgenFile = "",
 #time_6 = proc.time()
 
 
-    if(!isSparseGRM & is_noadjCov & !is_fastTest & file.exists(varianceRatioFile) & pval_cutoff_for_fastTest > 0){
+    if(!isGroupTest & !isSparseGRM & is_noadjCov & !is_fastTest & file.exists(varianceRatioFile) & pval_cutoff_for_fastTest > 0){
         # Without a sparse GRM the no-adjustment score test is only a screen: variants with
         # p < pval_cutoff_for_fastTest must be re-tested with the full covariate-adjusted test.
         is_fastTest = TRUE
         cat("isSparseGRM is FALSE and is_noadjCov is TRUE, so is_fastTest is set to TRUE.\n")
+    }
+
+    if(is_fastTest & isGroupTest){
+        # Set-based tests do not have a separate fast test: they compute the same statistics with and without is_fastTest.
+        is_fastTest = FALSE
+        cat("is_fastTest is only used for single-variant tests, so is_fastTest is set to FALSE for set-based tests.\n")
     }
 
     if(is_fastTest){
