@@ -25,7 +25,7 @@ Suggested use:
 - Use `--is_noadjCov=FALSE` only when you want the full covariate-adjusted test for every variant
   and are not using `--is_fastTest`.
 - `--is_fastTest` is for single-variant tests only. It is not used for set-based tests (`--groupFile`); if you give
-  `--is_fastTest=TRUE`, it is switched off and a message is printed. For set-based tests run with SAIGE 1.4.9 - 1.5.5,
+  `--is_fastTest=TRUE`, it is switched off and a message is printed. For set-based tests run with SAIGE 1.4.8 (source builds from June 22, 2025 on) - 1.5.5,
   see [NEWS.md](NEWS.md) (#213) to check whether your options are affected.
 - `--is_fastTest` is also switched off for conditional analysis, when no variance ratio file is found, and when
   `--pval_cutoff_for_fastTest=0`.

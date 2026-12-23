@@ -161,7 +161,8 @@ If step 2 was killed and then continued, rows could be missing or cut off, with 
 also started again at the first variant instead of where it had stopped, so variants at the end were missing and earlier ones repeated.
 Please start such analyses again from the beginning, and do not continue a run that was started with an earlier version.
 
-In this version, a continued one-thread run with PLINK or BGEN input tests the last finished chunk again, so its rows appear twice.
+In this version, a continued one-thread run with PLINK or BGEN input can test the last finished chunk again, so its rows can appear twice.
+Please remove the repeated rows, or run the analysis from the beginning.
 
 ### 7. `--weights.beta` was ignored or only partly used in SKAT-O tests (#227)
 
@@ -170,7 +171,7 @@ traits, and with `--condition`, the results mixed both weightings.
 
 - *Affected output:* all set-based p-values, BETA and SE of SKAT-O runs with `--weights.beta` other than `1,25` and no weights in the
   group file.
-- *Not affected:* the default weights, group files with weights, and `--r.corr=1`.
+- *Not affected:* the default weights, group files with weights, `--is_no_weight_in_groupTest=TRUE`, and `--r.corr=1`.
 - *Workaround in earlier versions:* give the weights in the group file. Ultra-rare variants are then weighted before they are collapsed,
   so results can differ slightly; with `--condition`, items 1 and 2 apply.
 
@@ -258,8 +259,12 @@ error. With `--nThreads` of 2 or more, it could go unnoticed and rows could be m
   calculation uses a genotype sum that is not adjusted for the covariates. The p-values are usually too large, mainly for unbalanced
   traits, so a signal can be missed. In null simulations of the Burden test, the false-positive rate was not increased at 0.05, 0.01 or
   0.001. Conditional p-values of these masks can also be wrong, in either direction. A correction is planned for version 1.5.7. Not
-  affected: quantitative traits, Burden-only runs (`--r.corr=1`), single-variant tests, and masks with at least one ultra-rare variant
-  (MAC <= 10 by default), which is the case for most masks in large sequencing studies.
+  affected by this issue: quantitative traits, Burden-only runs (`--r.corr=1`), single-variant tests, and masks with at least one
+  ultra-rare variant (MAC <= 10 by default), which is the case for most masks in large sequencing studies.
+- **SKAT-O tests of binary traits, sets with only one variant or one collapsed marker that is tested with the exact test** (MAC <=
+  `--max_MAC_for_ER`): the set p-value can be larger than the exact p-value of this marker in `.singleAssoc.txt`, also if
+  `Number_ultra_rare` is above 0. In one simulated set it was 0.0029 instead of 0.0010. In the sets we compared (10 to 12 carriers),
+  version 1.5.5 gives the same values.
 
 New regression tests for these corrections are listed in `tests/README.md`.
 
