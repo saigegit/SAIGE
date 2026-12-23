@@ -40,7 +40,7 @@ option_list <- list(
   make_option("--AlleleOrder", type="character",default="alt-first",
     help="alt-first or ref-first for bgen or PLINK files"),
   make_option("--idstoIncludeFile", type="character",default="",
-    help="Path to a file containing variant ids to be included from the dosage file. The file does not have a header and each line is for a marker ID. Marker ids are in the format chr:pos_ref/alt"),
+    help="Path to a file containing variant ids to be included from the dosage file. The file does not have a header and each line is for a marker ID. Format of the marker ids: for PLINK input (--bedFile), the ID in the second column of the bim file; for BGEN input, chr:pos:ref:alt or rsID; for VCF/BCF/SAV input, chr:pos:ref:alt. Not supported for --pgenPrefix. For VCF/BCF/SAV input, the list should only contain variants on the chromosome given by --chrom (known issue: variants on other chromosomes can be tested as well)."),
   make_option("--rangestoIncludeFile", type="character",default="",
     help="Path to a file containing genome regions to be included from the dosage file. The file contains three columns for chromosome, start, and end respectively with no header. Note for vcf and sav files, only the first line in the file will be used."),
   make_option("--chrom", type="character",default="",
