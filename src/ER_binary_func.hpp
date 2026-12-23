@@ -22,6 +22,6 @@ void  Get_Res_Arrays(arma::mat & res_out, arma::uvec & idx, std::vector<int> & r
 std::vector< std::vector<double> > mat_to_std_vec(arma::mat &A);
 
 
-double SKATExactBin_Work(arma::mat & Z, arma::vec & res, arma::vec & pi1, uint32_t ncase, arma::uvec & idx, arma::uvec & idxCompVec, arma::mat & res_out, int NResampling, int ExactMax, double epsilon, int test_type);
+double SKATExactBin_Work(arma::mat & Z, arma::vec & res, arma::vec & pi1, uint32_t ncase, arma::uvec & idx, arma::uvec & idxCompVec, arma::mat & res_out, int NResampling, int ExactMax, double epsilon, int test_type, const std::string & t_name);
 
 #endif

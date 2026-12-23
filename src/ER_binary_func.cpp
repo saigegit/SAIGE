@@ -110,6 +110,7 @@ void SKATExactBin_ComputProb_New(arma::uvec & idx, arma::uvec & idxCompVec, arma
 	Get_Total_K(k, n_comb_k);
 	double n_comb = std::accumulate(n_comb_k.begin(),n_comb_k.end(),0.0);
 	Is_ExactP = !(n_comb > NResampling);
+	// Is_ExactP is always true here, because SKATExactBin_Work() stops before if resampling were needed.
 	// The stored counts fit in int: without resampling they add up to at most NResampling, with resampling each exact
 	// count is at most ExactMax and the resampled counts add up to about NResampling (prob adds up to 1).
 	for(int i = 0; i <= k; i++){
@@ -174,7 +175,15 @@ std::vector< std::vector<double> > mat_to_std_vec(arma::mat &A) {
 }
 
 
-double SKATExactBin_Work(arma::mat & Z, arma::vec & res, arma::vec & pi1, uint32_t ncase, arma::uvec & idx, arma::uvec & idxCompVec, arma::mat & res_out, int NResampling, int ExactMax, double epsilon, int test_type){
+double SKATExactBin_Work(arma::mat & Z, arma::vec & res, arma::vec & pi1, uint32_t ncase, arma::uvec & idx, arma::uvec & idxCompVec, arma::mat & res_out, int NResampling, int ExactMax, double epsilon, int test_type, const std::string & t_name){
+
+	// All 2^k case/control configurations of the k carriers are enumerated. With more than NResampling configurations
+	// (2e6, k > 20) they would be drawn at random, which is too imprecise for small p-values: stop instead.
+	if(std::ldexp(1.0, idx.n_elem) > NResampling){
+		Rcpp::stop("The exact test (ER) cannot be used for %s: %d samples with non-zero dosage (maximum %d). "
+			"Lower --max_MAC_for_ER (with 0 the exact test is not used). If --dosage_zerod_cutoff was lowered, you can use its default (0.2) instead.",
+			t_name, int(idx.n_elem), int(std::log2(double(NResampling))));
+	}
 
         uint32_t n = res.n_elem;
         arma::vec p1 = pi1(idx);

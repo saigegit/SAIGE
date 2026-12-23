@@ -3,10 +3,11 @@
 # With imputed dosages a variant with MAC <= 4 can have 13 or more carriers (samples with non-zero dosage). The number of
 # case/control configurations was computed with int factorials, which overflow from 13! on: step 2 stopped with
 # "vector::_M_range_check" for 13-33 carriers and with an integer division by zero from 34 carriers on.
-# Dosages are simulated for the bundled samples. The step 2 p-values are compared with an independent calculation in R:
-#  * 12, 13, 16 and 20 carriers (step 2 enumerates all configurations): full enumeration of all 2^k configurations;
-#  * 40 carriers (step 2 samples configurations, 2^k > 2e6): the exact value from two halves of 2^20 configurations.
-# The 12-carrier p-values are also compared with those of 1.5.5, which must not change.
+# Dosages are simulated for the bundled samples.
+#  * 12, 13, 16 and 20 carriers: p-values equal an independent enumeration in R of all 2^k configurations; those for 12
+#    carriers also equal those of 1.5.5.
+#  * 21 and 40 carriers: too many configurations to enumerate. Step 2 stops with a message that names the variant (or
+#    set), if ER would be used for it, and completes with --max_MAC_for_ER=0. Single-variant and set-based tests.
 source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), "helpers.R"))
 for (tool in c("bgzip", "tabix")) if (Sys.which(tool) == "") stop("required tool not found on PATH: ", tool)
 
@@ -26,21 +27,8 @@ er_exact <- function(g, mu, y, eps = 1e-6) {
   pk <- esp(pb / (1 - pb)) * dbinom(sum(y) - 0:k, length(g) - k, mean(mu[-C]))
   cc <- pk / sum(pk) / esp(w)            # probability of a configuration = its weight * cc[number of cases + 1]
   centre <- sum(gC * p); Q <- sum(gC * (y[C] - p))^2
-  if (k <= 20) {
-    u <- subsets(gC, w); pr <- u$W * cc[u$N + 1]; d <- (u$S - centre)^2 - Q
-    return(sum(pr[d > eps]) + sum(pr[abs(d) <= eps]) / 2)
-  }
-  h <- 1:(k %/% 2); a <- subsets(gC[h], w[h]); b <- subsets(gC[-h], w[-h])
-  tail2 <- function(r) {                 # P(|S| >= r)
-    tot <- 0
-    for (nb in 0:max(b$N)) {
-      i <- which(b$N == nb); i <- i[order(b$S[i])]; lower <- c(0, cumsum(b$W[i])); upper <- c(rev(cumsum(rev(b$W[i]))), 0)
-      tot <- tot + sum(a$W * cc[a$N + nb + 1] * (upper[findInterval(centre + r - a$S, b$S[i], left.open = TRUE) + 1] +
-                                                 lower[findInterval(centre - r - a$S, b$S[i]) + 1]))
-    }
-    tot
-  }
-  (tail2(sqrt(Q + eps)) + tail2(sqrt(Q - eps))) / 2
+  u <- subsets(gC, w); pr <- u$W * cc[u$N + 1]; d <- (u$S - centre)^2 - Q
+  sum(pr[d > eps]) + sum(pr[abs(d) <= eps]) / 2
 }
 
 d <- read.table(pheno_file, header = TRUE, stringsAsFactors = FALSE)
@@ -88,8 +76,23 @@ rd <- run("k13_16", c(13, 13, 16), c(4, 6, 6), c(0.8, 0.8, 0.95))
 if (!is.null(rd)) expect("13 and 16 carriers: p-values equal full enumeration", all(abs(rd$dlog) < 1e-5))
 rz <- run("k20", c(20, 20), c(6, 8), 0.3, "--dosage_zerod_cutoff=0")
 if (!is.null(rz)) expect("20 carriers: p-values equal full enumeration", all(abs(rz$dlog) < 1e-5))
-# Step 2 draws the configurations at random here (no fixed seed), so only p-values that the 2e6 draws estimate well are
-# checked, with a tolerance of 0.15 in log10; for smaller p-values the spread of this method is much larger.
-rr <- run("k40", c(40, 40), c(9, 9), 0.3, "--dosage_zerod_cutoff=0")
-if (!is.null(rr)) expect("40 carriers (sampled configurations): p-values close to the exact value", all(abs(rr$dlog) < 0.15))
+
+# more than 20 carriers
+stops <- function(name, vcf, what, k, extra) {
+  out <- file.path(tmpdir, name)
+  rc <- system(sprintf(paste("Rscript '%s/extdata/step2_SPAtests.R' --vcfFile='%s' --vcfFileIndex='%s.csi' --vcfField=DS --chrom=1 --minMAF=0",
+    "--minMAC=0.5 --GMMATmodelFile='%s.rda' --varianceRatioFile='%s.varianceRatio.txt' --SAIGEOutputFile='%s' --LOCO=FALSE",
+    "--dosage_zerod_cutoff=0 %s > '%s.log' 2>&1"), repo, vcf, vcf, p, p, out, extra, out))
+  log <- gsub("[[:space:]]+", " ", paste(readLines(paste0(out, ".log"), warn = FALSE), collapse = " "))
+  msg <- sprintf("The exact test (ER) cannot be used for %s: %d samples with non-zero dosage (maximum 20).", what, k)
+  expect(paste0(name, ": step 2 stops with the message"), rc != 0 && grepl(msg, log, fixed = TRUE), sprintf("exit code %d", rc))
+}
+for (k in c(21, 40)) assign(paste0("v", k), write_ds(paste0("v", k, ".vcf"), cbind(sim_dosage(k, 9, 0.3))))
+stops("k21", v21, "variant 1:10:A:C", 21, ""); stops("k40", v40, "variant 1:10:A:C", 40, "")
+grp <- file.path(tmpdir, "g.txt"); writeLines(c("GENE1 var 1:10:A:C", "GENE1 anno lof"), grp)
+set_args <- sprintf("--groupFile='%s' --annotation_in_groupTest=lof --maxMAF_in_groupTest=0.1", grp)
+stops("k21_skato", v21, "the combined ultra-rare variants of set GENE1", 21, set_args)
+stops("k21_burden", v21, "the Burden test of set GENE1", 21, paste(set_args, "--r.corr=1 --minGroupMAC_in_BurdenTest=1"))
+r <- step2(p, file.path(tmpdir, "k21_noER"), "--vcfField=DS --dosage_zerod_cutoff=0 --max_MAC_for_ER=0", vcf = v21)
+expect("k21: step 2 completes with --max_MAC_for_ER=0", nrow(r) == 1 && is.finite(r$p.value))
 finish()
