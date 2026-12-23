@@ -76,31 +76,22 @@ void SKATExactBin_ComputeProb_Group(arma::uvec & idx, arma::uvec & idxCompVec, a
 }
 
 
-int fact(int n) {
-	if (n == 0 || n == 1){
-   		return 1;
-	}else{
-   		return n * fact(n - 1);
-   	}
-}
-
-int n_choose_r(int n, int r){
-	int comb;
-	comb = fact(n) / (fact(r) * fact(n-r));	
+// Number of combinations, in double: the value exceeds the range of int from n = 34 on (and n! from n = 13 on).
+// Every intermediate product is a whole number, so the result is exact below 2^53.
+double n_choose_r(int n, int r){
+	double comb = 1;
+	r = std::min(r, n - r);
+	for(int i = 1; i <= r; i++){
+		comb = comb * (n - r + i) / i;
+	}
 	return(comb);
 }
 
 
-void Get_Total_K(int k, std::vector<int> & n_total_k){
-	//std::vector<int> n_total_k(k+1, 0);
+void Get_Total_K(int k, std::vector<double> & n_comb_k){
 	for(int i = 0; i <= k; i++){
-		n_total_k[i] = n_choose_r(k, i);
+		n_comb_k[i] = n_choose_r(k, i);
 	}	
-	//Rcpp::List re;
-	//int ntotal = std::accumulate(n_total_k.begin(),n_total_k.end(),0);
-	//re["ntotal"] = ntotal;
-	//re["n_total_k"] = n_total_k;
-        //return(re);
 }
 
 void SKATExactBin_ComputProb_New(arma::uvec & idx, arma::uvec & idxCompVec, arma::vec & pi1, uint32_t n, uint32_t ncase, int NResampling, int ExactMax, int test_type, int type_group, std::vector<double> & prob, std::vector<int> & IsExactVec, std::vector<int> & n_total_k, int & n_total, bool & Is_ExactP){
@@ -115,19 +106,20 @@ void SKATExactBin_ComputProb_New(arma::uvec & idx, arma::uvec & idxCompVec, arma
 	//std::vector<int> IsExactVec(k+1, 1);
 		
 	//Rcpp::List obj_total = Get_Total_K(k);
-	Get_Total_K(k, n_total_k);
-	n_total = std::accumulate(n_total_k.begin(),n_total_k.end(),0);
-	//std::vector<int> n_total_k = obj_total["n_total_k"];
-	Is_ExactP = true;
-	if(n_total > NResampling){
-		for(int i = 0; i <= k; i++){
-			if(n_total_k[i] > ExactMax){
-				n_total_k[i] = int(ceil(NResampling * prob[i]));
-				IsExactVec[i] = 0;
-			}	
+	std::vector<double> n_comb_k(k+1, 0.0);
+	Get_Total_K(k, n_comb_k);
+	double n_comb = std::accumulate(n_comb_k.begin(),n_comb_k.end(),0.0);
+	Is_ExactP = !(n_comb > NResampling);
+	// The stored counts fit in int: without resampling they add up to at most NResampling, with resampling each exact
+	// count is at most ExactMax and the resampled counts add up to about NResampling (prob adds up to 1).
+	for(int i = 0; i <= k; i++){
+		if(!Is_ExactP && n_comb_k[i] > ExactMax){
+			n_total_k[i] = int(ceil(NResampling * prob[i]));
+			IsExactVec[i] = 0;
+		}else{
+			n_total_k[i] = int(n_comb_k[i]);
 		}
-		Is_ExactP = false;
-	}	
+	}
 	n_total = std::accumulate(n_total_k.begin(),n_total_k.end(),0);
 
 	//Rcpp::List re;
