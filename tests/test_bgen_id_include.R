@@ -8,7 +8,8 @@
 #       every selected variant once, with the same results as a run without the list; also without --chrom;
 #   (c) the run of (b), and one without a list, restarted after chunk 2 (--is_overwrite_output=FALSE) test all remaining
 #       variants; the number of chunks with --chrom is that of the chromosome;
-#   (d) the query function itself on a small SQLite table, with chunks of 2 variants.
+#   (d) the query function itself on a small SQLite table, with chunks of 2 variants, and with a quote in an ID;
+#   (e) step 2 stops with a clear message if no selected variant is on --chrom (for example "01" when the file has "1").
 source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), "helpers.R"))
 suppressMessages(library(RSQLite))
 p <- file.path(tmpdir, "q"); step1("quantitative", p)
@@ -92,6 +93,20 @@ if (!is.null(q)) {
   expect("(d) chunks with the chromosome filter", identical(chunks(TRUE, list("1")), c("rs1", "rs2", "rs3", "rs5")))
   expect("(d) count without the filter", dbGetQuery(db, q(want, FALSE))$total_variants == 6)
   expect("(d) chunks without the filter", identical(chunks(FALSE, NULL), c("rs1", "rs2", "rs3", "rs5", "rs6", "rs7")))
+  dbExecute(db, "UPDATE Variant SET rsid = 'rs''4' WHERE rsid = 'rs4'")
+  expect("(d) an ID with a quote", identical(tryCatch(dbGetQuery(db, q(c("rs1", "rs'4"), FALSE, limit = 5))$rsid, error = conditionMessage), c("rs1", "rs'4")))
   dbDisconnect(db)
 }
+
+# (e) nothing to test
+stops <- function(name, args, msg) {
+  o <- file.path(tmpdir, "stop.txt"); r <- tryCatch(step2_args(p, o, args), error = function(e) NULL)
+  got <- grep("^ *(Error.*: *)?No .*markers are found", readLines(paste0(o, ".log")), value = TRUE)
+  expect(name, is.null(r) && any(grepl(msg, got, fixed = TRUE)), if (is.null(r)) paste(trimws(got), collapse = " ") else sprintf("no error, %d rows", nrow(r)))
+}
+m01 <- "are found on chrom '01' in the BGEN file. --chrom must match the chromosome name in the file exactly"
+stops("(e) --chrom=01 with an ID list", bgen_args(bg, list = l, chrom = "01"), paste("No selected markers", m01))
+stops("(e) --chrom=01 without a list", bgen_args(bg, chrom = "01"), paste("No markers", m01))
+l0 <- file.path(tmpdir, "absent.txt"); writeLines("absent", l0)
+stops("(e) no listed ID in the file, without --chrom", bgen_args(bg, list = l0, chrom = ""), "No selected markers are found in the BGEN file")
 finish()

@@ -4,7 +4,7 @@
 # the order is that of the primary key of the index, so that the chunks do not overlap.
 bgenIDQuery = function(IDsToInclude, byChrom, limit = NULL, offset = 0)
 {
-  id_list = paste0("'", IDsToInclude, "'", collapse = ", ")
+  id_list = paste0("'", gsub("'", "''", IDsToInclude, fixed = TRUE), "'", collapse = ", ")  # '' is a quote inside an SQL string
   where = paste0(if(byChrom) "chromosome = ? AND ",
                  "((CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")",
                  " OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")",
@@ -266,7 +266,11 @@ if(FALSE){
     nChunks = ceiling(total_variants / nMarkersEachChunk)
 
     if(nChunks == 0){
-          stop("No markers on chrom ", chrom, " are found\n")
+          what = if(anyInclude) "No selected markers" else "No markers"
+          if(LOCO | chrom != ""){
+            stop(what, " are found on chrom '", chrom, "' in the BGEN file. --chrom must match the chromosome name in the file exactly: '1', '01' and 'chr1' are different.\n")
+          }
+          stop(what, " are found in the BGEN file\n")
     }
 
 

@@ -48,7 +48,7 @@ pick <- function(r) r[r$Region == "GENE1" & grepl("missense", r$Group) & r$max_M
 r_def <- run(p, "default", g_file)
 for (b in list(c(1, 10), c(1, 25))) {
   o <- dense(b[1], b[2]); y <- pick(if (b[2] == 25) r_def else run(p, "beta1_10", g_file, "--weights.beta=1,10")); stopifnot(nrow(y) == 1)
-  for (k in names(o)) expect(sprintf("(b) beta(%g,%g) %s vs dense", b[1], b[2], k), (if (grepl("^P", k)) max_dlogp(y[[k]], o[[k]]) else max_rel(y[[k]], o[[k]])) < 5e-3, sprintf("%.5g vs %.5g", y[[k]], o[[k]]))
+  for (k in names(o)) expect(sprintf("(b) beta(%g,%g) %s vs dense", b[1], b[2], k), (if (grepl("^P", k)) max_dlogp(y[[k]], o[[k]]) else abs(y[[k]] / o[[k]] - 1)) < 5e-3, sprintf("%.5g vs %.5g", y[[k]], o[[k]]))
 }
 expect("(c) default output equals --weights.beta=1,25", identical(r_def, run(p, "beta1_25", g_file, "--weights.beta=1,25")))
 finish()

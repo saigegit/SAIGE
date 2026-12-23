@@ -47,7 +47,7 @@ for (tr in c("quantitative", "binary")) {
                   "--maxMAF_in_groupTest=0.5 --condition=1:%d:A:C --weights_for_condition=1 %s"), vcf_file, vcf_file, grp_file, cond, extra))[1, ]
   cmp <- function(name, x, o, cols) {
     print(rbind(SAIGE = unlist(x[cols]), dense = o[cols]), digits = 5)
-    for (k in cols) expect(sprintf("%s %s: %s vs dense", tr, name, k), max_rel(x[[k]], o[[k]]) < 5e-3, sprintf("%.5g vs %.5g", x[[k]], o[[k]]))
+    for (k in cols) expect(sprintf("%s %s: %s vs dense", tr, name, k), isTRUE(abs(x[[k]] / o[[k]] - 1) < 5e-3), sprintf("%.5g vs %.5g", x[[k]], o[[k]]))
   }
   pv <- c("Pvalue", "Pvalue_Burden", "Pvalue_SKAT", "Pvalue_cond", "Pvalue_Burden_cond", "Pvalue_SKAT_cond")
   # BETA_Burden_cond is not compared for the one-marker mask: for a quantitative trait it has a separate rounding error (#226)
