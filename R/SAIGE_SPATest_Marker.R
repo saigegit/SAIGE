@@ -1,3 +1,22 @@
+# SQL query on the bgenix index (.bgi) for the variants of --idstoIncludeFile. An ID matches as chr:pos:allele1:allele2,
+# chr:pos:allele2:allele1 or rsID. byChrom = TRUE adds the filter "chromosome = ?". Without `limit` the query counts the
+# matching variants; with `limit` and `offset` it returns one chunk of them. The same WHERE clause is used for both, and
+# the order is that of the primary key of the index, so that the chunks do not overlap.
+bgenIDQuery = function(IDsToInclude, byChrom, limit = NULL, offset = 0)
+{
+  id_list = paste0("'", gsub("'", "''", IDsToInclude, fixed = TRUE), "'", collapse = ", ")  # '' is a quote inside an SQL string
+  where = paste0(if(byChrom) "chromosome = ? AND ",
+                 "((CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")",
+                 " OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")",
+                 " OR rsid IN (", id_list, "))")
+  if(is.null(limit)){
+    return(paste("SELECT COUNT(*) AS total_variants FROM Variant WHERE", where))
+  }
+  paste("SELECT chromosome, position, rsid, allele1, allele2, file_start_position, size_in_bytes FROM Variant WHERE", where,
+        "ORDER BY chromosome, position, rsid, allele1, allele2, file_start_position",
+        "LIMIT", format(limit, scientific = FALSE), "OFFSET", format(offset, scientific = FALSE))
+}
+
 SAIGE.Marker = function(traitType,
 			genoType,
 			bgenFileIndex,
@@ -187,7 +206,7 @@ if(FALSE){
    
 }
 
-   if(LOCO){
+   if(LOCO | chrom != ""){
 
         if(!anyInclude){
                 query <- "SELECT COUNT(*) AS total_variants
@@ -195,15 +214,7 @@ if(FALSE){
                                 WHERE chromosome = ?"
         }else{
                 if(!is.null(IDsToInclude)){
-                        id_list <- paste0("'", IDsToInclude, "'", collapse = ", ")
-                        query <- paste("SELECT COUNT(*) AS total_variants
-                                FROM Variant
-                                WHERE chromosome = ?
-                                AND (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")", 
-				"OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")", 
-				"OR (rsid) IN (", id_list, ")",
-				sep = "")
-
+                        query <- bgenIDQuery(IDsToInclude, byChrom = TRUE)
                 }else if(!is.null(RangesToInclude)){
                         CHROM=RangesToInclude$CHROM[1]
                         START=RangesToInclude$START[1]
@@ -227,18 +238,7 @@ if(FALSE){
                         FROM Variant"
         }else{
                 if(!is.null(IDsToInclude)){
-                        id_list <- paste0("'", IDsToInclude, "'", collapse = ", ")
-
-		   query <- paste("SELECT COUNT(*) AS total_variants
-                                FROM Variant
-                                WHERE (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")",
-                                "OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")",
-                                "OR (rsid) IN (", id_list, ")",
-                                sep = "")	
-
-                        #query <- paste("SELECT COUNT(*) AS total_variants
-                        #        FROM Variant
-                        #        WHERE (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")", sep = "")
+                        query <- bgenIDQuery(IDsToInclude, byChrom = FALSE)
                 }else if(!is.null(RangesToInclude)){
 
 
@@ -266,7 +266,11 @@ if(FALSE){
     nChunks = ceiling(total_variants / nMarkersEachChunk)
 
     if(nChunks == 0){
-          stop("No markers on chrom ", chrom, " are found\n")
+          what = if(anyInclude) "No selected markers" else "No markers"
+          if(LOCO | chrom != ""){
+            stop(what, " are found on chrom '", chrom, "' in the BGEN file. --chrom must match the chromosome name in the file exactly: '1', '01' and 'chr1' are different.\n")
+          }
+          stop(what, " are found in the BGEN file\n")
     }
 
 
@@ -281,7 +285,7 @@ if(FALSE){
       i = outIndex
     }
 
-    offset <- 0
+    offset <- (outIndex - 1) * nMarkersEachChunk  # a restarted run continues at chunk outIndex
     if(nChunks == 1){
 	nMarkersEachChunk = total_variants 
     }
@@ -324,23 +328,7 @@ if(FALSE){
 
         }else{
                 if(!is.null(IDsToInclude)){
-                        id_list <- paste0("'", IDsToInclude, "'", collapse = ", ")
-
-                  
-		query <- paste("SELECT chromosome, position, rsid, allele1, allele2, file_start_position, size_in_bytes
-                                FROM Variant
-                                WHERE chromosome = ?
-                                AND (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")",
-                                "OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")",
-                                "OR (rsid) IN (", id_list, ")",
-                                sep = "")
-
-
-                        #query <- paste("SELECT chromosome, position, rsid, allele1, allele2, file_start_position, size_in_bytes
-                         #       FROM Variant
-                         #       WHERE chromosome = ?
-                         #       AND (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")
-			#	LIMIT", nMarkersEachChunk, "OFFSET", offset, sep = " ")
+                        query <- bgenIDQuery(IDsToInclude, byChrom = TRUE, limit = nMarkersEachChunk, offset = offset)
                 }else if(!is.null(RangesToInclude)){
                         CHROM=RangesToInclude$CHROM[1]
                         START=RangesToInclude$START[1]
@@ -367,20 +355,7 @@ query <- paste0("SELECT chromosome, position, rsid, allele1, allele2, file_start
 			LIMIT", nMarkersEachChunk, "OFFSET", offset)
         }else{
                 if(!is.null(IDsToInclude) > 0){
-                        id_list <- paste0("'", IDsToInclude, "'", collapse = ", ")
-                        #query <- paste("SELECT chromosome, position, rsid, allele1, allele2, file_start_position, size_in_bytes
-                         #       FROM Variant
-                         #       WHERE (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")
-			#	LIMIT", nMarkersEachChunk, "OFFSET", offset, sep = " ")
-
-                query <- paste("SELECT chromosome, position, rsid, allele1, allele2, file_start_position, size_in_bytes
-                                FROM Variant
-                                WHERE (CONCAT(chromosome, ':', position, ':', allele1, ':', allele2)) IN (", id_list, ")",
-                                "OR (CONCAT(chromosome, ':', position, ':', allele2, ':', allele1)) IN (", id_list, ")",
-                                "OR (rsid) IN (", id_list, ")
-				LIMIT", nMarkersEachChunk, "OFFSET", offset, sep = " ")			
-
-
+                        query <- bgenIDQuery(IDsToInclude, byChrom = FALSE, limit = nMarkersEachChunk, offset = offset)
                 }else if(!is.null(RangesToInclude)){
                         CHROM=RangesToInclude$CHROM[1]
                         START=RangesToInclude$START[1]
