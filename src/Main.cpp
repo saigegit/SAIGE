@@ -1017,9 +1017,12 @@ Rcpp::List RegionSetUpConditional_binary_InCPP(arma::vec & t_weight_cond){
                 w0G2Vec_cond.at(ci) = w0G2_cond;
         }
 	arma::mat m_VarMat_weighted_cond = (w0G2Vec_cond * (w0G2Vec_cond.t())) % (ptr_gSAIGEobj->m_VarMat_cond);
+	// The score must carry the same weights as the variance (and as m_qsum_cond and m_gsum_cond, which are
+	// weighted in assign_conditionMarkers_factors); otherwise the scale factors contain 1/weight.
+	arma::vec Tstat_weighted_cond = w0G2Vec_cond % (ptr_gSAIGEobj->m_Tstat_cond);
 
 	 Rcpp::List OutList = Rcpp::List::create(Rcpp::Named("VarMat_G2_cond") = m_VarMat_weighted_cond,
-                                          Rcpp::Named("Score_G2_cond") = ptr_gSAIGEobj->m_Tstat_cond,
+                                          Rcpp::Named("Score_G2_cond") = Tstat_weighted_cond,
                                           Rcpp::Named("pval_G2_cond") = ptr_gSAIGEobj->m_p_cond,
                                           Rcpp::Named("gsum_G2_cond") = ptr_gSAIGEobj->m_gsum_cond,
                                           Rcpp::Named("qsum_G2_cond") = ptr_gSAIGEobj->m_qsum_cond
@@ -2057,7 +2060,7 @@ if(t_regionTestType == "BURDEN"){
       OutList.push_back(G1tilde_P_G2tilde_Weighted_Mat, "G1tilde_P_G2tilde_Weighted_Mat"); 
       OutList.push_back(ptr_gSAIGEobj->m_scalefactor_G2_cond, "scalefactor_G2_cond");
       OutList.push_back(ptr_gSAIGEobj->m_VarInvMat_cond_scaled_weighted, "VarInvMat_G2_cond_scaled"); 
-      OutList.push_back(ptr_gSAIGEobj->m_Tstat_cond, "Tstat_G2_cond"); //m_Tstat_cond is weighted
+      OutList.push_back(ptr_gSAIGEobj->m_Tstat_cond, "Tstat_G2_cond"); //m_Tstat_cond is not weighted; R multiplies it by G2_Weight_cond
       OutList.push_back(ptr_gSAIGEobj->m_G2_Weight_cond, "G2_Weight_cond");
       OutList.push_back(TstatAdjCond, "TstatAdjCond");
       OutList.push_back(VarMatAdjCond, "VarMatAdjCond"); 
