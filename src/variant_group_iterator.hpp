@@ -59,7 +59,10 @@ public:
     return savvy::site_info{};
   }
 
-  // [CHROM]:[POS]_[REF]/[ALT]
+  // Region to search for a site. It starts one base before the site: savvy uses the start and end as a half-open interval
+  // in the .csi/.tbi index, so a region of one base (from == to) is empty and nothing in it is found. The start is also one
+  // base too late there, so a site on the last base of an index bin (position 16384, 32768, ...) can be missed when it is
+  // the first one of the region. increment() only returns variants that match a site, so the extra base adds no variants.
   static savvy::genomic_region site_info_to_region(const savvy::site_info& site)
   {
     std::size_t length = site.ref().size();
@@ -68,7 +71,7 @@ public:
 
     if (length > 0)
     {
-      return savvy::genomic_region{site.chromosome(), site.position(), site.position() + length - 1};
+      return savvy::genomic_region{site.chromosome(), std::max<std::uint64_t>(site.position(), 1) - 1, site.position() + length - 1};
     }
 
     return savvy::genomic_region{""};
