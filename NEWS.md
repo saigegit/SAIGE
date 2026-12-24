@@ -15,7 +15,7 @@ from the source code.
 |---|---|---|---|
 | 1 | SKAT-O (`--r.corr=0`, the default) with `--condition`, **binary** trait, also with the default weights | 1.0.0 - 1.5.5 | Re-run the conditional step 2 |
 | 2 | SKAT-O with `--condition`, ultra-rare variants, and weights in the group file or `--is_no_weight_in_groupTest=TRUE`; binary or quantitative trait | 1.0.0 - 1.5.5 | Re-run the conditional step 2 |
-| 3 | Set-based tests with **weights in the group file**, for masks with ultra-rare variants: weights of 0.2 or less, or very large weights; without or with `--condition` | 1.0.0 - 1.5.5 | Re-run step 2 (see the item for the exact conditions) |
+| 3 | Set-based tests with **weights in the group file**: small weights (0.2 or less) or very large weights, for masks with ultra-rare variants; small weights with a sparse GRM; or sets in which **all weights are 0**. Without or with `--condition` | 1.0.0 - 1.5.5 | Re-run step 2 (see the item for the exact conditions) |
 | 4 | Burden-only tests (`--r.corr=1`), or the `.singleAssoc.txt` file of set-based tests, without `--condition` | 1.5.4 and 1.5.5 with the default options and no sparse GRM; from 1.4.8 (builds from June 22, 2025 on) with `--is_fastTest=TRUE` | Look for missing regions; re-run step 2 |
 | 5 | Set-based tests with `--sparseGRMFile` but without `--varianceRatioFile` | 1.4.8 (builds from June 22, 2025 on) - 1.5.5 | Re-run step 2 with the variance ratio file |
 | 6 | Step 2 with `--nThreads` of 2 or more | 1.4.2 - 1.5.5 | Re-run step 2 |
@@ -73,50 +73,75 @@ already applied when the variants are collapsed.
   `--is_no_weight_in_groupTest=TRUE`).
 - *Workaround in earlier versions:* none that gives the same test. For binary traits, this version corrects items 1 and 2 together.
 
-### 3. Set-based tests with weights in the group file: ultra-rare variants with small or very large weights
+### 3. Set-based tests with weights in the group file: small or very large weights
 
 Ultra-rare variants (MAC <= `--MACCutoff_to_CollapseUltraRare`, default 10) are collapsed into one marker, the largest value of
-weight x genotype of each sample. This marker was then treated as if it were a dosage. Binary and quantitative traits, and `--r.corr=0`
-and `1`, are affected, also with hard calls. The mask must contain ultra-rare variants, and one of these must be true:
+weight x genotype of each sample. This marker was then treated as if it were a dosage. With a sparse GRM, small weights caused a second
+error. Binary and quantitative traits, and `--r.corr=0` and `1`, are affected, also with hard calls. Weights between 0 and 1, for
+example prediction scores, are the most likely case.
 
 | | Affected when | What happened |
 |---|---|---|
-| Small weights | a carrier has weight x genotype of 0.2 or less (`--dosage_zerod_cutoff`), and the weighted MAC of the collapsed marker (the sum over all samples) is 10 or less (`--dosage_zerod_MAC_cutoff`) | These carriers were left out of the test |
-| Very large weights | the weighted MAC of the collapsed marker is larger than the number of samples | The marker was coded as 2 - weight x genotype |
+| A. Small weights | the mask has ultra-rare variants, a carrier has weight x genotype of 0.2 or less (`--dosage_zerod_cutoff`), and the weighted MAC of the collapsed marker (the sum over all samples) is 10 or less (`--dosage_zerod_MAC_cutoff`) | These carriers were left out of the test |
+| B. Small weights with a sparse GRM (`--sparseGRMFile`) | the sum of (weight x genotype)^2 over all samples is about 0.02 or less, for example one carrier with weight 0.14, or 15 carriers with weight 0.036; MAC of 20.5 or less. This concerns the collapsed marker, and with `--r.corr=1` the whole mask, also without ultra-rare variants | The variance was calculated as 0. A little above the limit it was not accurate |
+| C. Very large weights | the mask has ultra-rare variants, and the weighted MAC of the collapsed marker is larger than the number of samples | The marker was coded as 2 - weight x genotype |
 
-Weights between 0 and 1, for example prediction scores, are the most likely case.
+A and C concern versions 1.0.0 - 1.5.5, B concerns 1.4.8 (builds from June 22, 2025 on) - 1.5.5.
 
-- *Small weights:* the p-values, BETA and SE of the mask were wrong. In our simulated examples the p-values were too large, so a
-  signal can be missed (for example 0.048 instead of 0.0082), but this depends on which carriers are lost. If all carriers of the collapsed marker were lost, the result depended on the options.
-  With `--r.corr=0`, binary traits: the p-values were `NA`, or, if the mask had no other variants, step 2 stopped with
-  `missing value where TRUE/FALSE needed` and later sets were not tested. With `--r.corr=0`, quantitative traits, and with
-  `--r.corr=1`: only the other variants were tested; without other variants, the p-values were 1, or the row of the mask was missing.
-- *Very large weights:* the p-values were wrong for masks that also contain variants with a higher MAC (in one example 0.91 instead of
-  0.0021). For masks with only ultra-rare variants they were correct, but `BETA_Burden` had the wrong sign. A negative `MAC` in the output
-  is a clear sign of this error, but it is not always present.
-- *Rows of the collapsed marker in `.singleAssoc.txt`* (`CHR` is `UR`): wrong with small weights; their p-values were correct with very
-  large weights. The rows of single variants are not affected.
-- *Not affected:* group files without weights, `--is_no_weight_in_groupTest=TRUE`, masks without ultra-rare variants, and single-variant
-  tests.
-- *Workaround in earlier versions:* for small weights, `--dosage_zerod_cutoff=0`. With imputed dosages this also keeps the small dosages
-  of rare variants, which are otherwise set to 0. For very large weights, divide all weights by the same number. If they are then small,
-  use both. This does not change the p-values, except as described under "Remaining limits".
-- *Now:* the cutoff and the change of allele are applied to each variant before it is weighted, but not to the collapsed marker.
+- *A:* the p-values, BETA and SE of the mask were wrong. In our simulated examples the p-values were too large, so a signal can be
+  missed (for example 0.048 instead of 0.0082), but this depends on which carriers are lost. If all carriers of the collapsed marker
+  were lost, the result depended on the options. With `--r.corr=0`, binary traits: the p-values were `NA`, or, if the mask had no
+  other variants, step 2 stopped with `missing value where TRUE/FALSE needed` and later sets were not tested. With `--r.corr=0`,
+  quantitative traits, and with `--r.corr=1`: only the other variants were tested; without other variants, the p-values were 1, or the
+  row of the mask was missing.
+- *B:* with `--r.corr=1` the p-value was 1, or not accurate (in one example 1 instead of 0.62, for a mask with one variant with MAC 15 and
+  weight 0.01). With `--r.corr=0`, this error mainly appears with `--dosage_zerod_cutoff=0`, because error A otherwise removes the same
+  carriers first. The p-values were then 1 or `NA`, or, for masks with further variants, `NA` or too small.
+- *C:* the p-values were wrong for masks that also contain variants with a higher MAC (in one example 0.91 instead of 0.0021). For masks
+  with only ultra-rare variants, `BETA_Burden` had the wrong sign; the p-values were correct for quantitative traits with `--r.corr=0`,
+  or if all weights of the mask are equal, but they could be wrong with different weights (`--r.corr=1`, and by the source code also
+  binary traits with `--r.corr=0`). In one example with `--r.corr=1` the p-value was 0.15 instead of 0.032. A negative `MAC` in the
+  output is a clear sign of this error, but it is not always present.
+- *Rows of the collapsed marker in `.singleAssoc.txt`* (`CHR` is `UR`): wrong with A and B; with C their p-values were correct. The rows of
+  single variants are not affected.
+- *Not affected:* group files without weights, `--is_no_weight_in_groupTest=TRUE`, and single-variant tests. Masks without ultra-rare
+  variants are only affected by B with `--r.corr=1`.
+- *Workaround in earlier versions:* multiply all weights by the same number, so that the smallest weight other than 0 is at least 1. This
+  avoids A and B (tested in 1.5.5 with weights of 0.01 to 0.09, multiplied by 100). To avoid C, the weighted MAC of the collapsed marker
+  must stay below the number of samples. If your weights differ too much for both, use this version. `--dosage_zerod_cutoff=0` alone is not
+  enough with a sparse GRM. Multiplying all weights does not change the p-values, except as described under "Remaining limits".
+- *Now:* the cutoff and the change of allele are applied to each variant before it is weighted, but not to the collapsed marker. With a
+  sparse GRM, the size of the weights no longer matters for the solver.
 
-Weights of 0: masks in which all tested variants have weight 0 are now left out of the output of SKAT-O tests, like masks without
-variants. Before, such a mask, or a set in which all ultra-rare variants had weight 0, could stop step 2 with `--r.corr=0`.
+**Change in behaviour: masks with only weights of 0 are not tested.** If all tested variants of a mask have weight 0 in the group file,
+the mask has no row in the output, and the log names it. A set without any tested mask has no Cauchy row. The single variants are still
+in `.singleAssoc.txt`.
+
+- If **all** weights of a set were 0, earlier versions ignored them without a message, used the default weights (`--weights.beta`), and
+  gave p-values. Please do not use these p-values as results of your weights.
+- If the weights of a mask, or of all its ultra-rare variants, were 0, but not all weights of the set, step 2 could stop with
+  `--r.corr=0`.
+- With `--r.corr=1`, a set with weights other than 1 and without any tested mask, for whatever reason, had a Cauchy row with p-value 0.5.
+  This row is no longer written.
+- Group files without weights and `--is_no_weight_in_groupTest=TRUE` are not changed.
 
 **Remaining limits**
 
 - *SKAT-O with a sparse GRM or several variance ratios:* the variance ratio of the collapsed marker, and whether the sparse GRM is used
   for it, are chosen from its weighted MAC. Multiplying all weights by a constant can then still change the p-values. In one simulated
-  example with a sparse GRM (quantitative trait), the p-value was 7.6e-4 with all weights 0.1 and 2.6e-5 with all weights 1.
-  `--r.corr=1` uses the MAC without weights for the mask and is not affected.
-- *SKAT-O of binary traits:* the p-values are `NA` if a variant with MAC above 10 in the mask has weight 0. Please leave such variants out of
-  the group file instead.
+  example with a sparse GRM (quantitative trait), the p-value was 7.6e-4 with all weights 0.1 and 2.6e-5 with all weights 1. For the
+  whole mask, `--r.corr=1` uses the MAC without weights, so this does not apply; it does apply to the `UR` rows in `.singleAssoc.txt`.
+- *Binary traits, ultra-rare variants with MAC of 4 or less* (`--max_MAC_for_ER`): with weights, the exact test is only used if all weights
+  of the set are 1. Otherwise the saddlepoint approximation is used, and the p-value can differ a little.
+- *Binary traits, very large weights:* the p-values are not reliable with weights of about 10,000. Weights up to 270 gave the same results
+  as small ones in our tests.
+- *SKAT-O of binary traits:* the p-values are `NA` if a variant with MAC above 10 in the mask has weight 0, unless all weights of the mask
+  are 0. Please leave such variants out of the group file instead.
 - *SKAT-O of quantitative traits with `--condition`, masks with only one tested marker* (for example only ultra-rare variants):
   `BETA_Burden_cond` and `SE_Burden_cond` can be wrong (`Inf` with small weights), and with very large weights step 2 can stop because of
   memory. The conditional p-values are not affected (#226).
+- *Output columns:* in the `UR` rows of `.singleAssoc.txt`, the allele counts and frequencies are calculated from weight x genotype, so a
+  frequency can be above 1. `MAC`, `MAC_case` and `MAC_control` of a mask contain these weighted values as well.
 
 ### 4. Regions missing from the output of set-based tests (#213, #214)
 
@@ -219,8 +244,8 @@ traits, and with `--condition`, the results mixed both weightings.
   group file.
 - *Not affected:* the default weights, group files with weights, `--is_no_weight_in_groupTest=TRUE`, and `--r.corr=1`.
 - *Workaround in earlier versions:* give the weights in the group file. Ultra-rare variants are then weighted before they are collapsed,
-  so results can differ slightly. In earlier versions, item 3 then applies if weights are small or very
-  large; with `--condition`, items 1 and 2 apply as well.
+  so results can differ slightly. In earlier versions, item 3 then applies if weights are small or very large; with `--condition`,
+  items 1 and 2 apply as well.
 
 ### 9. Set-based tests with VCF, BCF or SAV input could lose results
 
