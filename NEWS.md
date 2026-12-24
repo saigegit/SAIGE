@@ -1,4 +1,4 @@
-# SAIGE 1.5.6 (2026-12-23)
+# SAIGE 1.5.6 (2026-12-24)
 
 Several errors corrected in this release gave wrong or missing results **without a message**. Please check the list below.
 
