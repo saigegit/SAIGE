@@ -570,6 +570,10 @@ SAIGE.Region = function(mu,
 		
 
                   tempPos = which(annoMAFIndicatorMat[, jm] == 1)
+                  # Weights from the group file: a mask whose tested markers all have weight 0 is empty, as without any variant
+                  if (isTRUE(all(AnnoWeights[tempPos] == 0))) {
+                    tempPos = integer(0)
+                  }
                   if (length(tempPos) > 0) {
                     isPolyRegion = TRUE
                     annoMAFIndVec = c(annoMAFIndVec, jm)
@@ -679,7 +683,7 @@ SAIGE.Region = function(mu,
               pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
             }
             
-            if (length(annolistsub) > 1 | length(maxMAFlist) > 1) {
+            if ((length(annolistsub) > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
               cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
               if (regionTestType != "BURDEN") {
                 #print(pval.Region$Pvalue)
@@ -877,6 +881,10 @@ SAIGE.Region = function(mu,
                     maxMAFName = maxMAFlist[m]
                     if (m <= maxMAF0) {
                       tempPos = which(annoMAFIndicatorMat[, jm] == 1)
+                      # Weights from the group file: a mask whose tested markers all have weight 0 is empty, as without any variant
+                      if (isTRUE(all(AnnoWeights[tempPos] == 0))) {
+                        tempPos = integer(0)
+                      }
                       if (length(tempPos) > 0) {
                         isPolyRegion = TRUE
                         annoMAFIndVec = c(annoMAFIndVec, jm)
@@ -982,7 +990,7 @@ SAIGE.Region = function(mu,
                   pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
                 }
                 
-                if (length(annolistsub) > 1 | length(maxMAFlist) > 1) {
+                if ((length(annolistsub) > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
                   cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
                   if (regionTestType != "BURDEN") {
                     cctpval = get_CCT_pvalue(pval.Region$Pvalue)

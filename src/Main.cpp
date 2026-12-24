@@ -1536,8 +1536,8 @@ Rcpp::List mainRegionInCPP(
   }
 
 
-//for all UR variants
-if(i2 > 0){
+//for all UR variants. Nothing to do if all of them have weight 0 in the group file
+if(i2 > 0 && !genoURMat.is_zero()){
   int m1new = std::max(m1, q_anno_maf);
   //if(isWeightCustomized){
     //weightURMat_cnt.replace(0, 1); 	  
@@ -1573,11 +1573,21 @@ if(i2 > 0){
     	  bool flip = false;
 	  std::string info = "UR";	
 	  ptr_gSAIGEobj->m_testName = "the combined ultra-rare variants of set " + regionName;
-    	  double MAF = std::min(altFreq, 1 - altFreq);
+	  // Weights from the group file other than 1: genoURVec is max(weight x genotype), not a dosage, so its mean / 2 is
+	  // not an allele frequency. The dosage cutoff and the allele flip were applied to each variant before it was weighted.
+	  // Here they would remove carriers (weight x genotype <= cutoff) or replace the values by 2 - weight x genotype.
+	  const bool isWeightedUR = isWeightCustomized && !isEqualWeights;
+    	  double MAF = isWeightedUR ? altFreq : std::min(altFreq, 1 - altFreq);
 	  double w0 = 1;	// weights from the group file are already applied when the ultra-rare variants are collapsed
 	  double MAC = MAF * 2 * t_n * (1 - missingRate);
 	  std::vector<uint32_t> indexForMissing;
-    	  flip = imputeGenoAndFlip(genoURVec, altFreq, altCounts, indexForMissing, g_impute_method, g_dosage_zerod_cutoff, g_dosage_zerod_MAC_cutoff, MAC, indexZeroVec, indexNonZeroVec);
+	  if(isWeightedUR){
+	    arma::uvec indexForZero = arma::find(genoURVec == 0);
+	    indexNonZeroVec.assign(indexForNonZero.begin(), indexForNonZero.end());
+	    indexZeroVec.assign(indexForZero.begin(), indexForZero.end());
+	  }else{
+	    flip = imputeGenoAndFlip(genoURVec, altFreq, altCounts, indexForMissing, g_impute_method, g_dosage_zerod_cutoff, g_dosage_zerod_MAC_cutoff, MAC, indexZeroVec, indexNonZeroVec);
+	  }
 	  if(isWeightCustomized){
 	    //genoSumMat.col(jm) = genoSumMat.col(jm) + genoURVec % (weightURMat.col(jm));
 	    //genoSumMat.col(jm) = genoSumMat.col(jm) + genoURVec;
