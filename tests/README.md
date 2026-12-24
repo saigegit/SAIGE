@@ -4,7 +4,7 @@ Run after every change to the code, before a release or a pull request:
 
 ```
 R CMD INSTALL .                      # the tests use the *installed* package
-Rscript tests/run_all.R              # all 25 tests: about 80 minutes under linux/amd64 emulation on an Apple computer, faster on a native amd64 machine (not timed there yet); --quick skips the two slowest
+Rscript tests/run_all.R              # all 26 tests: about 80 minutes under linux/amd64 emulation on an Apple computer, faster on a native amd64 machine (not timed there yet); --quick skips the two slowest
 ```
 
 Needs `bgzip` and `tabix` on PATH. Only the bundled example data in `extdata/` is used (the signal tests simulate phenotypes from its genotypes with a fixed seed; `test_conditional_weights_binary.R` and `test_group_weights_scale.R` simulate genotypes for the bundled samples; `test_conditional_spa.R` also simulates a few genotypes for the bundled samples, and a separate data set of 3,000 simulated samples with a simulated PLINK file for one log-scale case).
@@ -27,6 +27,7 @@ CI (`.github/workflows/tests.yml`) runs the same command on every push and pull 
 | `test_survival_set_stop.R` | Survival traits, simulated phenotype: step 2 with `--groupFile` stops with a clear message (`--r.corr=0` and `1`) and leaves existing output files untouched; the single-variant test runs. |
 | `test_er_many_carriers.R` | Exact test for very rare variants (ER, binary trait, MAC <= 4), simulated dosages. 12, 13, 16 and 20 carriers: p-values equal an independent enumeration of all case/control configurations. 21 and 40 carriers: step 2 stops with a message that names the variant or set (single-variant, SKAT-O and Burden tests), and completes with `--max_MAC_for_ER=0`. |
 | `test_vcf_absent_sets.R` | Set-based tests with VCF input: sets of the group file without any variant in the VCF (last set, middle set, end of a chunk, whole chunk) do not change the results of the other sets. SKAT-O and Burden test, all output files identical to a run without these sets. |
+| `test_vcf_partly_absent.R` | Set-based tests with VCF input: variants of a set that are not in the VCF (start, middle, end, other alleles, all but one), several alleles at one position in another order, and a variant that is twice in the VCF. All output files are identical to a run with a group file without the absent variants, and the results equal those from PLINK input. With and without weights, `--r.corr` 0 and 1, `--condition`, several chunks. Simulated genotypes; needs `bgzip` and `tabix`; uses up to 4 cores. |
 | `test_allele_swap.R` | Results do not change when REF and ALT are swapped (the `--is_noadjCov` bug). |
 | `test_signal.R` | Tests with **signal**: phenotypes simulated from the bundled genotypes with known effects (four causal variants of different allele counts, plus a rare-variant burden effect in GENE1). Checks detection, effect estimates (within 3 SE of the truth), agreement with an ordinary regression, the fast test at significant variants, the dense oracle, and the set-based test. |
 | `test_plink_first_variant.R` | Single-variant and set-based tests on PLINK .bed input: the first variant of the file keeps its own genotype when others were read before it (`--condition`, tied positions, two gene sets sharing it). Allele counts are compared with the .bed read in R (#210). |
