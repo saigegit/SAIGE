@@ -2,9 +2,9 @@
 
 Several errors corrected in this release gave wrong or missing results **without a message**. Please check the list below.
 
-**Most single-variant analyses are not affected.** The exceptions are some runs with PLINK, BGEN, VCF or BCF input, runs with
-`--nThreads` above 1, and interrupted runs that were continued. Most corrections concern set-based tests (`--groupFile`), above all
-with `--condition`. Step 1 does not need to be re-run, unless it did not write a variance ratio file that you now need (item 6).
+**Most single-variant analyses are not affected.** The exceptions are some runs with PLINK, BGEN, VCF or BCF input, runs with `--nThreads`
+above 1, and interrupted runs that were continued. Most corrections concern set-based tests (`--groupFile`), with and without
+`--condition`. Step 1 does not need to be re-run, unless it did not write a variance ratio file that you now need (item 6).
 
 ## Which results should be run again
 
@@ -13,7 +13,7 @@ from the source code.
 
 | # | Check your results if you used | Versions | What to do |
 |---|---|---|---|
-| 1 | Set-based tests with **VCF, BCF or SAV** input, if the group file lists **variants that are not in the genotype file**, or several alleles at one position; without or with `--condition` | 1.0.0 - 1.5.5 | Check the step 2 log (see the item); re-run step 2 |
+| 1 | Set-based tests with **VCF, BCF or SAV** input, if the group file lists **variants that are not in the genotype file**, or several alleles at one position, or if a listed variant is **twice in the genotype file**; without or with `--condition` | 1.0.0 - 1.5.5 | Check the step 2 log (see the item); re-run step 2 |
 | 2 | SKAT-O (`--r.corr=0`, the default) with `--condition`, **binary** trait, also with the default weights | 1.0.0 - 1.5.5 | Re-run the conditional step 2 |
 | 3 | SKAT-O with `--condition`, ultra-rare variants, and weights in the group file or `--is_no_weight_in_groupTest=TRUE`; binary or quantitative trait | 1.0.0 - 1.5.5 | Re-run the conditional step 2 |
 | 4 | Set-based tests with **weights in the group file**: small weights (0.2 or less) or very large weights, for masks with ultra-rare variants; small weights with a sparse GRM; or sets in which **all weights are 0**. Without or with `--condition` | 1.0.0 - 1.5.5 | Re-run step 2 (see the item for the exact conditions) |
@@ -42,28 +42,36 @@ exchanged, counts as not in the file.
 The same could happen
 
 - if a set lists several alleles at one position in another order than in the genotype file, and
-- if a listed variant is twice in the genotype file (the last variant of the set was then not tested), or if two listed alleles are on
-  one line of it. This concerns all later variants of the set.
+- if a listed variant is twice in the genotype file (it was then tested twice, and the last variant of the set was not tested), or if two
+  listed alleles are on one line of it. This concerns all later variants of the set.
 
 *Example:* a set with two `lof` and two `missense` variants had the SKAT-O p-values 0.74 (`lof`) and 0.14 (`missense`). With one more `lof`
 variant in the group file that is not in the VCF, 1.5.5 gave 0.54 and 0.73, because one `missense` variant was tested as `lof`.
 
 - *Affected output:* all set-based results of these sets (p-values, BETA, SE, MAC, numbers of variants), the marker list
   (`--is_output_markerList_in_groupTest=TRUE`), and the rows of the collapsed marker in `.singleAssoc.txt` (`CHR` is `UR`).
-- *Not affected:* BGEN, PLINK and PGEN input (PGEN according to the source code); single-variant tests, and the rows of single variants in `.singleAssoc.txt`; sets in which
-  all listed variants are in the genotype file, once and in the same order. A set is also correct if the absent variants come after
-  all others, or if all its variants have the same annotation and the same weight; only its marker list can then be wrong. Variants
-  whose annotation is not in `--annotation_in_groupTest` do not matter.
+- *Not affected:* BGEN, PLINK and PGEN input (PGEN according to the source code); single-variant tests; sets in which all listed variants
+  are in the genotype file, once and in the same order. The values in the rows of single variants in `.singleAssoc.txt` are correct, but
+  if a variant is twice in the genotype file, its row is repeated and the row of the last variant of the set is missing. If no variant of
+  the set is twice in the genotype file, the set is also correct if the absent variants come after all others, or if all its variants have
+  the same annotation and the same weight; only its marker list can then be wrong. Variants whose annotation is not in
+  `--annotation_in_groupTest` do not matter.
 - *How to check a finished run:* search the step 2 log for `marker failed`, for example `grep "marker failed" step2.log`. If a set lists
   variants that are not in the file, the log has a line such as `ERROR: Reading 12th marker failed.` (without `ERROR:` in 1.0.0 - 1.0.4)
   after the line `Analyzing Region ...` of this set, although step 2 ends without an error. The line does not appear in two cases: several
-  alleles at one position in another order, and variants that are twice in the genotype file. Please check these in your files. If
-  no variant of a set is in the file, the log has a warning instead, and the set has no results.
+  alleles at one position in another order, and variants that are twice in the genotype file. Please check these in your files. The line
+  can also be missing if a set has both an absent variant and one that is twice in the genotype file. It also appears for sets that are
+  correct because the absent variants come last. If no variant of a set is in the file, the log has a warning instead, and the set has no
+  results.
 - *What to do:* run the set-based step 2 again for the affected group files. In earlier versions, first remove all variants that are not
-  in the genotype file from the group file, and list alleles at one position in the order of the genotype file.
+  in the genotype file from the group file, list alleles at one position in the order of the genotype file, and remove repeated variants
+  from the genotype file.
 - *Now:* every variant is matched to its own entry in the group file by chromosome, position, REF and ALT. The log has one line for each
-  set with absent variants, for example `Set GENE1: 2 of 40 listed variants are not in the genotype file.` If a variant is twice in the
-  genotype file, the first line of the file is used. Results do not change if all listed variants are in the file as described above.
+  set of which only some variants are in the file, for example `Set GENE1: 2 of 40 listed variants are not in the genotype file.` If a
+  variant is twice in the genotype file, the first line of the file is used. If two listed alleles are on one line of the file, only one
+  of them is tested, and the other is counted as not in the file. In earlier versions, the weight of an absent variant could also prevent
+  the use of the exact test, even if this variant came last (binary traits; see "Remaining limits" in item 4). Results do not change if
+  all listed variants are in the file as described above.
 - *Limit, as before:* lines with several ALT alleles are not supported. Such a line is tested as one variant, with the first ALT allele in
   the output. Please split these lines first, for example with `bcftools norm -m -`.
 
@@ -134,18 +142,23 @@ A and C concern versions 1.0.0 - 1.5.5, B concerns 1.4.8 (builds from June 22, 2
   weight 0.01). With `--r.corr=0`, this error mainly appears with `--dosage_zerod_cutoff=0`, because error A otherwise removes the same
   carriers first. The p-values were then 1 or `NA`, or, for masks with further variants, `NA` or too small.
 - *C:* the p-values were wrong for masks that also contain variants with a higher MAC (in one example 0.91 instead of 0.0021). For masks
-  with only ultra-rare variants, `BETA_Burden` had the wrong sign; the p-values were correct for quantitative traits with `--r.corr=0`,
-  or if all weights of the mask are equal, but they could be wrong with different weights (`--r.corr=1`, and by the source code also
-  binary traits with `--r.corr=0`). In one example with `--r.corr=1` the p-value was 0.15 instead of 0.032. A negative `MAC` in the
-  output is a clear sign of this error, but it is not always present.
-- *Rows of the collapsed marker in `.singleAssoc.txt`* (`CHR` is `UR`): wrong with A and B; with C their p-values were correct. The rows of
-  single variants are not affected.
+  with only ultra-rare variants, `BETA_Burden` had the wrong sign; the p-values were correct for quantitative traits with `--r.corr=0`, or
+  if all weights of the mask are equal, but they could be wrong with different weights (`--r.corr=1`, and by the source code also binary
+  traits with `--r.corr=0`). With a sparse GRM and `--r.corr=0`, the p-values can differ from this version in all these cases, because the
+  wrong, often negative MAC changed whether the sparse GRM was used. With several variance ratios, they can differ slightly. In one
+  example with `--r.corr=1` the p-value was 0.15 instead of 0.032. A negative `MAC` in the output is a clear sign of this error, but it is
+  not always present.
+- *Rows of the collapsed marker in `.singleAssoc.txt`* (`CHR` is `UR`): wrong with A and B; with C their p-values were correct, except
+  that they can differ from this version with a sparse GRM, or slightly with several variance ratios. The rows of single variants are not
+  affected.
 - *Not affected:* group files without weights, `--is_no_weight_in_groupTest=TRUE`, and single-variant tests. Masks without ultra-rare
   variants are only affected by B with `--r.corr=1`.
 - *Workaround in earlier versions:* multiply all weights by the same number, so that the smallest weight other than 0 is at least 1. This
   avoids A and B (tested in 1.5.5 with weights of 0.01 to 0.09, multiplied by 100). To avoid C, the weighted MAC of the collapsed marker
-  must stay below the number of samples. If your weights differ too much for both, use this version. `--dosage_zerod_cutoff=0` alone is not
-  enough with a sparse GRM. Multiplying all weights does not change the p-values, except as described under "Remaining limits".
+  must stay below the number of samples. If your weights differ too much for both, use this version. `--dosage_zerod_cutoff=0` alone is
+  not enough with a sparse GRM. Multiplying all weights does not change the p-values, except as described under "Remaining limits". In
+  particular, for SKAT-O with a sparse GRM, larger weights can raise the weighted MAC of the collapsed marker above 20.5. The sparse GRM
+  is then not used for this marker, and the p-values can differ from those of this version with the original weights.
 - *Now:* the cutoff and the change of allele are applied to each variant before it is weighted, but not to the collapsed marker. With a
   sparse GRM, the size of the weights no longer matters for the solver.
 
@@ -165,7 +178,7 @@ that are not ultra-rare are still in `.singleAssoc.txt`; there is no `UR` row fo
 
 - *SKAT-O with a sparse GRM or several variance ratios:* the variance ratio of the collapsed marker, and whether the sparse GRM is used
   for it, are chosen from its weighted MAC. Multiplying all weights by a constant can then still change the p-values. In one simulated
-  example with a sparse GRM (quantitative trait), the p-value was 7.6e-4 with all weights 0.1 and 2.6e-5 with all weights 1. For the
+  example with a sparse GRM (quantitative trait), the p-value was 8.0e-4 with all weights 0.1 and 2.6e-5 with all weights 1. For the
   whole mask, `--r.corr=1` uses the MAC without weights, so this does not apply; it does apply to the `UR` rows in `.singleAssoc.txt`.
 - *Binary traits, collapsed marker or mask with MAC of 4 or less* (`--max_MAC_for_ER`): with weights, the exact test is only used if all
   weights of the set are 1. Otherwise the saddlepoint approximation is used, and the p-value can differ (in one example 0.00151 instead
@@ -364,6 +377,11 @@ error. With `--nThreads` of 2 or more, it could go unnoticed and rows could be m
   `--chrom` are tested as well, with `--LOCO=TRUE` using the model of the wrong chromosome. Please use one list per chromosome.
 - **ID lists with VCF, BCF or SAV input that are not sorted by position:** variants can be left out without a message. Please sort the list
   as in the genotype file.
+- **`--condition` with VCF, BCF or SAV input:** a conditioning variant that is not in the genotype file is ignored without an error, and
+  so are variants that are not listed in the order of the file. `--weights_for_condition` can then be used for the wrong variant. Please
+  check that all conditioning variants are in the file, and list them in its order.
+- **LD matrices (`step3_LDmat.R`) with VCF, BCF or SAV input:** if a variant is twice in the genotype file, it is also twice in the
+  matrix, and the last variant of the set is missing.
 - **SKAT-O tests of binary traits, masks without ultra-rare variants** (`Number_ultra_rare` is 0 in the output): one step of the
   calculation uses a genotype sum that is not adjusted for the covariates. The p-values are usually too large, mainly for unbalanced
   traits, so a signal can be missed. In null simulations of the Burden test, the false-positive rate was not increased at 0.05, 0.01 or
