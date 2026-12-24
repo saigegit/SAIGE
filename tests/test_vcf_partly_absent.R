@@ -7,13 +7,14 @@
 # several chunks of sets. The same is checked for PLINK input, and VCF and PLINK results are compared. Needs bgzip and tabix.
 source(file.path(dirname(sub("--file=", "", grep("--file=", commandArgs(FALSE), value = TRUE)[1])), "helpers.R"))
 library(parallel)
-ids <- as.character(read.table(pheno_file, header = TRUE)$IID); n <- length(ids); set.seed(20261224)
+pheno <- read.table(pheno_file, header = TRUE); ids <- as.character(pheno$IID); n <- length(ids); set.seed(20261224)
 
 # Genotypes: 16 variants with 3 to 180 carriers. 300:A:C and 300:A:G are two lines. 700:A:C is twice in the VCF; only the first line counts.
 m <- data.frame(pos = c(100, 200, 300, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500), alt = "C",
                 mac = c(20, 5, 30, 60, 8, 90, 3, 40, 25, 7, 120, 35, 4, 50, 15, 180))
 m$alt[4] <- "G"; m$id <- sprintf("1:%d:A:%s", m$pos, m$alt)
 G <- sapply(m$mac, function(k) { g <- integer(n); g[sample(n, k)] <- 1L; g })
+G[, 7] <- 0L; G[c(which(pheno$y_binary == 1)[1:2], which(pheno$y_binary == 0)[1]), 7] <- 1L   # 2 cases, 1 control: exact test and SPA differ
 f <- file.path(tmpdir, "g"); vcf <- paste0(f, ".vcf.gz")
 line <- function(j, g) paste(c("1", m$pos[j], m$id[j], "A", m$alt[j], ".", "PASS", ".", "GT", c("0/0", "0/1")[g + 1]), collapse = "\t")
 lines <- sapply(seq_len(nrow(m)), function(j) line(j, G[, j]))
@@ -28,9 +29,13 @@ tab <- function(d, ext) write.table(d, paste0(f, ext), sep = "\t", quote = FALSE
 tab(data.frame(1, m$id, 0, m$pos, m$alt, "A"), ".bim"); tab(data.frame(ids, ids, 0, 0, 0, -9), ".fam")
 
 # Sets: variants of the file by number, or IDs that are not in the file. Annotations and weights belong to the variant.
+# WEIGHT1 and EXACT: weight 1 for the variants in the file, 20 for the absent one. EXACT has 3 carriers: for binary traits the exact test
+# is used if all weights are 1, and the weight of an absent variant must not count for this. With --r.corr=1 its MAC is too low for a mask;
+# then only the Cauchy row is compared.
 sets <- list(START = c("1:50:A:C", "1:60:A:C", 1:6), MIDDLE = c(1:2, "1:210:A:C", "1:220:A:C", "1:230:A:C", 5:9), END = c(5:10, "1:950:A:C"),
              ALLELES = c(1, "1:200:A:G", "1:200:C:A", 2, 5:8), ORDER = c(1:2, 4, 3, 5:7), TWICE = c(7:12), ONE = c("1:50:A:C", 6, "1:510:A:C", "1:520:A:C"),
-             ANNO = c("1:50:A:C", 2, "1:210:A:C", 5, 8, 11), WEIGHT1 = c(2, "1:210:A:C", 7), MANY = c("1:50:A:C", 1:5, "1:450:A:C", 6:12, "1:1250:A:C", 13:16),
+             ANNO = c("1:50:A:C", 2, "1:210:A:C", 5, 8, 11), WEIGHT1 = c(2, "1:210:A:C", 7), EXACT = c("1:210:A:C", 7),
+             MANY = c("1:50:A:C", 1:5, "1:450:A:C", 6:12, "1:1250:A:C", 13:16),
              LAST = c(9, "1:910:A:C", 10:16))
 anno <- rep(c("lof", "missense", "missense", "lof"), length.out = nrow(m)); weight <- rep(c(1, 5, 2, 8, 3), length.out = nrow(m))
 group_file <- function(absent, weights) {
@@ -38,7 +43,7 @@ group_file <- function(absent, weights) {
   writeLines(unlist(lapply(names(sets), function(s) {
     x <- sets[[s]]; j <- suppressWarnings(as.integer(x)); if (!absent) { j <- sort(j[!is.na(j)]); x <- as.character(j) }
     a <- ifelse(is.na(j), "lof", anno[j]); if (s == "ANNO") a <- ifelse(is.na(j), "lof", "missense")   # no lof variant is in the file
-    w <- ifelse(is.na(j), 20, weight[j]); if (s == "WEIGHT1") { a[] <- "lof"; w <- ifelse(is.na(j), 20, 1) }
+    w <- ifelse(is.na(j), 20, weight[j]); if (s %in% c("WEIGHT1", "EXACT")) { a[] <- "lof"; w <- ifelse(is.na(j), 20, 1) }
     c(paste(c(s, "var", ifelse(is.na(j), x, m$id[j])), collapse = " "), paste(c(s, "anno", a), collapse = " "), if (weights) paste(c(s, "weight", w), collapse = " "))
   })), g)
   g
