@@ -66,6 +66,11 @@ namespace VCF {
    void move_forward_iterator(int i);
 
    bool check_iterator_end();
+
+   // Set-based tests: moves to the next variant in the file that belongs to a listed variant of the set not read before.
+   // Returns its position (from 0) in the list and marks it in t_isRead, or -1 if there are no more variants. If the file
+   // has the same variant twice, the second one is skipped.
+   int next_listed_variant(std::vector<bool> & t_isRead);
    void setPosSampleInVcf(std::vector<std::string> & t_SampleInModel);
    void setIsSparseDosageInVcf (bool t_isSparseDosageInVcf);
  

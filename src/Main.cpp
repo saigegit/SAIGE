@@ -391,6 +391,7 @@ void mainMarkerInCPP(
 
     std::string pds = std::to_string(pd); 
     std::string info = chr+":"+pds+":"+ref+":"+alt;
+    ptr_gSAIGEobj->m_testName = "variant " + info;
 
     chrVec.at(i) = chr;
     posVec.at(i) = pds;
@@ -1017,9 +1018,12 @@ Rcpp::List RegionSetUpConditional_binary_InCPP(arma::vec & t_weight_cond){
                 w0G2Vec_cond.at(ci) = w0G2_cond;
         }
 	arma::mat m_VarMat_weighted_cond = (w0G2Vec_cond * (w0G2Vec_cond.t())) % (ptr_gSAIGEobj->m_VarMat_cond);
+	// The score must carry the same weights as the variance (and as m_qsum_cond and m_gsum_cond, which are
+	// weighted in assign_conditionMarkers_factors); otherwise the scale factors contain 1/weight.
+	arma::vec Tstat_weighted_cond = w0G2Vec_cond % (ptr_gSAIGEobj->m_Tstat_cond);
 
 	 Rcpp::List OutList = Rcpp::List::create(Rcpp::Named("VarMat_G2_cond") = m_VarMat_weighted_cond,
-                                          Rcpp::Named("Score_G2_cond") = ptr_gSAIGEobj->m_Tstat_cond,
+                                          Rcpp::Named("Score_G2_cond") = Tstat_weighted_cond,
                                           Rcpp::Named("pval_G2_cond") = ptr_gSAIGEobj->m_p_cond,
                                           Rcpp::Named("gsum_G2_cond") = ptr_gSAIGEobj->m_gsum_cond,
                                           Rcpp::Named("qsum_G2_cond") = ptr_gSAIGEobj->m_qsum_cond
@@ -1055,19 +1059,27 @@ Rcpp::List mainRegionInCPP(
 {
 
 
+  // With t_isFastTest, SAIGE.Region() sets m_flagSparseGRM_cur to false before the first pass over a region and to
+  // true before the second pass. Keep the value now: it decides below whether the results are written, and
+  // m_flagSparseGRM_cur itself is changed for each marker and mask depending on MAC.
+  const bool isSecondPass = ptr_gSAIGEobj->m_flagSparseGRM_cur;
+
   //create the output list
   Rcpp::List OutList = Rcpp::List::create();
   //arma::vec timeoutput1 = getTime();
   bool isWeightCustomized = false;
   bool isEqualWeights = false;
   unsigned int q0 = t_genoIndex.size();                 // number of markers (before QC) in one region
-  if(!(t_weight.is_zero()) && t_weight.n_elem == q0){
+  if(t_weight.n_elem == q0){   // empty if there are no weights in the group file
      isWeightCustomized = true;	
-     bool all_ones = arma::all(t_weight == 1.0);
-     if(all_ones){
-	isEqualWeights = true;
-     }
+     isEqualWeights = true;     // set to false below if a variant that is read has another weight than 1
   }
+
+  // Row of each variant in the list of the set (annoIndicatorMat, t_weight). It is the count of variants read (i), except for
+  // VCF, BCF and SAV: there, listed variants that are not in the file are only noticed here, and alleles at one position can
+  // be listed in another order than in the file. All results are in the order of the file.
+  std::vector<bool> isListedVariantRead(q0, false);
+  std::vector<unsigned int> rowOfVariant;
 
   unsigned int q_anno = annoIndicatorMat.n_cols;
   unsigned int q_maf = maxMAFVec.n_elem;
@@ -1128,6 +1140,7 @@ Rcpp::List mainRegionInCPP(
   NumRare_GroupVec.zeros();
   arma::vec NumUltraRare_GroupVec(q_anno_maf);
   NumUltraRare_GroupVec.zeros();
+  std::vector<bool> isNonZeroWeight_GroupVec(q_anno_maf, false);   // at least one tested variant with a weight other than 0
   arma::vec gtildeVec;
   double MACgroup, MACcasegroup, MACcontrolgroup, AF_case, AF_ctrl, N_case_hom, N_ctrl_het, N_case_het, N_ctrl_hom;
   uint32_t N_case, N_ctrl, N; 
@@ -1212,6 +1225,17 @@ Rcpp::List mainRegionInCPP(
   // cycle for q0 markers
   for(unsigned int i = 0; i < q0; i++)
   {
+    unsigned int row = i;
+    if(t_genoType == "vcf"){
+      int next_row = ptr_gVCFobj->next_listed_variant(isListedVariantRead);
+      if(next_row < 0){
+        std::cout << "Set " << regionName << ": " << q0 - i << " of " << q0 << " listed variants are not in the genotype file." << std::endl;
+        break;
+      }
+      row = next_row;
+      rowOfVariant.push_back(row + 1);   // from 1, for R
+    }
+
     // marker-level information
     double altFreq, altCounts, missingRate, imputeInfo;
     std::vector<uint32_t> indexForMissing;
@@ -1262,6 +1286,8 @@ Rcpp::List mainRegionInCPP(
     }	    
     std::string pds = std::to_string(pd);
     std::string info = chr+":"+std::to_string(pd)+":"+ref+":"+alt;
+    ptr_gSAIGEobj->m_testName = "variant " + info;
+    if(isWeightCustomized && t_weight(row) != 1.0) isEqualWeights = false;
 
     double MAF = std::min(altFreq, 1 - altFreq);
     double w0;
@@ -1290,7 +1316,7 @@ Rcpp::List mainRegionInCPP(
    }else{ 
 
     if(isWeightCustomized){
-        w0 = t_weight(i);
+        w0 = t_weight(row);
     }else{
         w0 = boost::math::pdf(beta_dist, MAF);
     }
@@ -1382,7 +1408,7 @@ Rcpp::List mainRegionInCPP(
       MAFIndicatorVec.elem( find(maxMAFVec >= MAF) ).ones();	
       annoMAFIndicatorVec.zeros();
       for(unsigned int j = 0; j < q_anno; j++){
-        if(annoIndicatorMat(i,j) == 1){
+        if(annoIndicatorMat(row,j) == 1){
 		maxMAFperAnno(j) = std::max(maxMAFperAnno(j), MAF);
 		for(unsigned int m = 0; m < q_maf; m++){
 			if(MAFIndicatorVec(m) == 1){
@@ -1405,6 +1431,7 @@ Rcpp::List mainRegionInCPP(
   //arma::vec timeoutput3ab2 = getTime();
    //      printTime(timeoutput3ab1, timeoutput3ab2, "Unified_getOneMarker 3b2");
 				NumRare_GroupVec(jm) = NumRare_GroupVec(jm) + 1;
+				if(w0 != 0) isNonZeroWeight_GroupVec.at(jm) = true;
 			}
 
 		}	
@@ -1459,7 +1486,7 @@ Rcpp::List mainRegionInCPP(
       MAFIndicatorVec.elem( find(maxMAFVec >= MAF) ).ones();
       annoMAFIndicatorVec.zeros();
       for(unsigned int j = 0; j < q_anno; j++){
-        if(annoIndicatorMat(i,j) == 1){
+        if(annoIndicatorMat(row,j) == 1){
 		maxMAFperAnno(j) = std::max(maxMAFperAnno(j), MAF);
 		for(unsigned int m = 0; m < q_maf; m++){
                         if(MAFIndicatorVec(m) == 1){
@@ -1473,12 +1500,13 @@ Rcpp::List mainRegionInCPP(
 				}else{
 
                                   for(unsigned int k = 0; k < nNonZero; k++){
-					genoURMat(indexNonZeroVec_arma(k), jm) = std::max(genoURMat(indexNonZeroVec_arma(k), jm) , t_weight(i) * (GVec(indexNonZeroVec_arma(k))));
+					genoURMat(indexNonZeroVec_arma(k), jm) = std::max(genoURMat(indexNonZeroVec_arma(k), jm) , t_weight(row) * (GVec(indexNonZeroVec_arma(k))));
 					genoURMat_noweights(indexNonZeroVec_arma(k), jm) = std::max(genoURMat_noweights(indexNonZeroVec_arma(k), jm) , (GVec(indexNonZeroVec_arma(k))));
 					//weightURMat_cnt(indexNonZeroVec_arma(k), jm) = weightURMat_cnt(indexNonZeroVec_arma(k), jm) + 1;
 				  }
 				}	
 				NumUltraRare_GroupVec(jm) = NumUltraRare_GroupVec(jm) + 1;
+				if(w0 != 0) isNonZeroWeight_GroupVec.at(jm) = true;
 			}
 		}
 	}
@@ -1507,6 +1535,23 @@ Rcpp::List mainRegionInCPP(
 
 } //  for(unsigned int i = 0; i < q0; i++)
 
+  // Masks in which all tested variants have weight 0 in the group file are not tested
+  if(isWeightCustomized){
+    std::string maskList;
+    for(unsigned int j = 0; j < q_anno; j++){
+      for(unsigned int m = 0; m < q_maf; m++){
+        jm = j*q_maf + m;
+        if(NumRare_GroupVec(jm) + NumUltraRare_GroupVec(jm) > 0 && !isNonZeroWeight_GroupVec.at(jm)){
+          std::string str = std::to_string(maxMAFVec.at(m));
+          str.erase ( str.find_last_not_of('0') + 1, std::string::npos );
+          maskList += (maskList.empty() ? "" : ", ") + annoStringVec.at(j) + " (max MAF " + str + ")";
+        }
+      }
+    }
+    if(!maskList.empty()){
+      std::cout << "Set " << regionName << ": the following masks are skipped, because all their weights in the group file are 0: " << maskList << std::endl;
+    }
+  }
 
 
 //the second last chunk
@@ -1526,8 +1571,8 @@ Rcpp::List mainRegionInCPP(
   }
 
 
-//for all UR variants
-if(i2 > 0){
+//for all UR variants. Nothing to do if all of them have weight 0 in the group file
+if(i2 > 0 && !genoURMat.is_zero()){
   int m1new = std::max(m1, q_anno_maf);
   //if(isWeightCustomized){
     //weightURMat_cnt.replace(0, 1); 	  
@@ -1562,11 +1607,22 @@ if(i2 > 0){
     	  std::string chr, ref, alt, marker;
     	  bool flip = false;
 	  std::string info = "UR";	
-    	  double MAF = std::min(altFreq, 1 - altFreq);
-	  double w0;
+	  ptr_gSAIGEobj->m_testName = "the combined ultra-rare variants of set " + regionName;
+	  // Weights from the group file other than 1: genoURVec is max(weight x genotype), not a dosage, so its mean / 2 is
+	  // not an allele frequency. The dosage cutoff and the allele flip were applied to each variant before it was weighted.
+	  // Here they would remove carriers (weight x genotype <= cutoff) or replace the values by 2 - weight x genotype.
+	  const bool isWeightedUR = isWeightCustomized && !isEqualWeights;
+    	  double MAF = isWeightedUR ? altFreq : std::min(altFreq, 1 - altFreq);
+	  double w0 = 1;	// weights from the group file are already applied when the ultra-rare variants are collapsed
 	  double MAC = MAF * 2 * t_n * (1 - missingRate);
 	  std::vector<uint32_t> indexForMissing;
-    	  flip = imputeGenoAndFlip(genoURVec, altFreq, altCounts, indexForMissing, g_impute_method, g_dosage_zerod_cutoff, g_dosage_zerod_MAC_cutoff, MAC, indexZeroVec, indexNonZeroVec);
+	  if(isWeightedUR){
+	    arma::uvec indexForZero = arma::find(genoURVec == 0);
+	    indexNonZeroVec.assign(indexForNonZero.begin(), indexForNonZero.end());
+	    indexZeroVec.assign(indexForZero.begin(), indexForZero.end());
+	  }else{
+	    flip = imputeGenoAndFlip(genoURVec, altFreq, altCounts, indexForMissing, g_impute_method, g_dosage_zerod_cutoff, g_dosage_zerod_MAC_cutoff, MAC, indexZeroVec, indexNonZeroVec);
+	  }
 	  if(isWeightCustomized){
 	    //genoSumMat.col(jm) = genoSumMat.col(jm) + genoURVec % (weightURMat.col(jm));
 	    //genoSumMat.col(jm) = genoSumMat.col(jm) + genoURVec;
@@ -1624,12 +1680,13 @@ if(t_regionTestType != "BURDEN" || t_isSingleinGroupTest){
             indexZeroVec_arma = arma::conv_to<arma::uvec>::from(indexZeroVec);
             indexNonZeroVec_arma = arma::conv_to<arma::uvec>::from(indexNonZeroVec);
 
-
+	    ptr_gSAIGEobj->m_isGroupWeighted = isWeightedUR;
 	    if(MAC <= g_MACCutoffforER && t_traitType == "binary" && (!isWeightCustomized || isEqualWeights)){	
               ptr_gSAIGEobj->getMarkerPval(genoURVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, true, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, true, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	    }else{
               ptr_gSAIGEobj->getMarkerPval(genoURVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, true, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, false, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	    }
+	    ptr_gSAIGEobj->m_isGroupWeighted = false;
 
             BetaVec.at(i) = Beta* (1 - 2*flip);
             seBetaVec.at(i) = seBeta;
@@ -1892,6 +1949,7 @@ if(t_regionTestType == "BURDEN"){
         std::string chr, ref, alt, marker;
         bool flip = false;
         std::string info = "UR";
+        ptr_gSAIGEobj->m_testName = "the Burden test of set " + regionName;
         //double MAF = std::min(altFreq, 1 - altFreq);
         double w0;
         //double MAC = MAF * 2 * t_n * (1 - missingRate);
@@ -1917,11 +1975,13 @@ if(t_regionTestType == "BURDEN"){
 
 
 	  //arma::vec timeoutput_getp = getTime();
+	  ptr_gSAIGEobj->m_isGroupWeighted = isWeightCustomized && !isEqualWeights;
 	  if(MAC <= g_MACCutoffforER && t_traitType == "binary" && (!isWeightCustomized || isEqualWeights) ){
           ptr_gSAIGEobj->getMarkerPval(genoSumVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, isregion, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, true, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	  }else{
           ptr_gSAIGEobj->getMarkerPval(genoSumVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, isregion, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, false, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	  }	  
+	  ptr_gSAIGEobj->m_isGroupWeighted = false;
 	  //arma::vec timeoutput_getp2 = getTime();
 	  //printTime(timeoutput_getp, timeoutput_getp2, "get p  done");
 	  
@@ -1987,7 +2047,7 @@ if(t_regionTestType == "BURDEN"){
 	   if(!t_isFastTest){
 		iswriteOutput = true;
 	   }else{
-		if(ptr_gSAIGEobj->m_flagSparseGRM_cur){
+		if(isSecondPass){
 			iswriteOutput = true;
 		}else{
 		  if(cctpval >= 0.1){
@@ -1996,7 +2056,9 @@ if(t_regionTestType == "BURDEN"){
 		}
 	   }
 	
-	   if(iswriteOutput){
+	   // With weights in the group file, a set without any tested mask has no rows (a Cauchy p-value of no p-values is 0.5)
+	   const bool isNoMaskTested = isWeightCustomized && !isEqualWeights && nonMissingPvalVec.n_elem == 0;
+	   if(iswriteOutput && !isNoMaskTested){
 		writeOutfile_BURDEN(regionName,
 			BURDEN_AnnoName_Vec,
 			BURDEN_maxMAFName_Vec,
@@ -2017,7 +2079,7 @@ if(t_regionTestType == "BURDEN"){
 			q_maf,
 			isCondition,
 			t_traitType);
-	   }else{
+	   }else if(!iswriteOutput){
 	     OutList.push_back(iswriteOutput, "iswriteOutput");
 	   }
 
@@ -2052,7 +2114,7 @@ if(t_regionTestType == "BURDEN"){
       OutList.push_back(G1tilde_P_G2tilde_Weighted_Mat, "G1tilde_P_G2tilde_Weighted_Mat"); 
       OutList.push_back(ptr_gSAIGEobj->m_scalefactor_G2_cond, "scalefactor_G2_cond");
       OutList.push_back(ptr_gSAIGEobj->m_VarInvMat_cond_scaled_weighted, "VarInvMat_G2_cond_scaled"); 
-      OutList.push_back(ptr_gSAIGEobj->m_Tstat_cond, "Tstat_G2_cond"); //m_Tstat_cond is weighted
+      OutList.push_back(ptr_gSAIGEobj->m_Tstat_cond, "Tstat_G2_cond"); //m_Tstat_cond is not weighted; R multiplies it by G2_Weight_cond
       OutList.push_back(ptr_gSAIGEobj->m_G2_Weight_cond, "G2_Weight_cond");
       OutList.push_back(TstatAdjCond, "TstatAdjCond");
       OutList.push_back(VarMatAdjCond, "VarMatAdjCond"); 
@@ -2061,7 +2123,7 @@ if(t_regionTestType == "BURDEN"){
     if(!t_isFastTest){
             iswriteOutput = true;
      }else{
-        if(ptr_gSAIGEobj->m_flagSparseGRM_cur){
+        if(isSecondPass){
             iswriteOutput = true;
         }
      }
@@ -2171,6 +2233,7 @@ OutList.push_back(iswriteOutput, "iswriteOutput");
 
   OutList.push_back(NumRare_GroupVec, "NumRare_GroupVec");
   OutList.push_back(NumUltraRare_GroupVec, "NumUltraRare_GroupVec");
+  if(t_genoType == "vcf") OutList.push_back(rowOfVariant, "rowOfVariant");
 
 
  if(t_regionTestType != "BURDEN" || t_isOutputMarkerList){
@@ -2281,6 +2344,7 @@ void assign_conditionMarkers_factors(
     }
 
     std::string info = chr+":"+std::to_string(pd)+"_"+ref+"/"+alt;
+    ptr_gSAIGEobj->m_testName = "conditioning variant " + info;
 
   double MAF = std::min(altFreq, 1 - altFreq);
   double MAC = MAF * 2 * t_n * (1 - missingRate);
@@ -2501,9 +2565,20 @@ void closeGenoFile(std::string & t_genoType)
   }
 }
 
+// The output streams stay open between calls. Everything written is flushed at once: a worker process of mclapply()
+// (step 2 with --nThreads > 1) ends without flushing C++ streams, and the .index file for restarting a run must not be
+// ahead of the results on disk.
+void flushOutfile(std::ofstream & t_OutFile){
+	if(!t_OutFile.is_open()){return;}
+	if(!t_OutFile.flush()){
+		Rcpp::stop("The results could not be written to the output file. Is the disk full?");
+	}
+}
+
 // [[Rcpp::export]]
 bool openOutfile(std::string t_traitType, bool isappend){
 	bool isopen;
+	if(OutFile.is_open()){OutFile.close();}   // from an earlier call in the same R session
 	if(!isappend){
 	OutFile.open(g_outputFilePrefixGroup.c_str());
 	isopen = OutFile.is_open();
@@ -2526,12 +2601,14 @@ bool openOutfile(std::string t_traitType, bool isappend){
 	OutFile.open(g_outputFilePrefixGroup.c_str(), std::ofstream::out | std::ofstream::app) ;				
 	isopen = OutFile.is_open();
      }
+     if(isopen){flushOutfile(OutFile);}
      return(isopen);
 }
 
 // [[Rcpp::export]]
 bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, bool isappend, bool t_isMoreOutput){
         bool isopen;
+     if(OutFile_singleInGroup.is_open()){OutFile_singleInGroup.close();}
      if(!isappend){
         OutFile_singleInGroup.open(g_outputFilePrefixSingleInGroup.c_str());
 	isopen = OutFile_singleInGroup.is_open();
@@ -2581,6 +2658,7 @@ bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, boo
     //if(t_testType != "BURDEN" && t_isfastTest){
     //  OutFile_singleInGroup_temp.open(g_outputFilePrefixSingleInGroup_temp.c_str(), std::ofstream::out | std::ofstream::app);
     //}
+      if(isopen){flushOutfile(OutFile_singleInGroup);}
       return(isopen);
 }
 
@@ -2588,6 +2666,7 @@ bool openOutfile_singleinGroup(std::string t_traitType, bool t_isImputation, boo
 // [[Rcpp::export]]
 bool openOutfile_single(std::string t_traitType, bool t_isImputation, bool isappend, bool t_isMoreOutput){
       bool isopen;
+      if(OutFile_single.is_open()){OutFile_single.close();}
       if(!isappend){
         OutFile_single.open(g_outputFilePrefixSingle.c_str());
         isopen = OutFile_single.is_open();
@@ -2641,6 +2720,7 @@ bool openOutfile_single(std::string t_traitType, bool t_isImputation, bool isapp
         isopen = OutFile_single.is_open();
      }
 
+     if(isopen){flushOutfile(OutFile_single);}
      return(isopen);
 }
 
@@ -2772,6 +2852,7 @@ void writeOutfile_single(bool t_isMoreOutput,
                 }
         }
   }
+  flushOutfile(OutFile_single);
   std::cout << numtest << " markers were tested." << std::endl;
   if(t_traitType == "binary"){
       if(t_isFirth){
@@ -2890,6 +2971,7 @@ void writeOutfile_BURDEN(std::string regionName,
      }
      OutFile << "NA\t";
      OutFile << "NA\n";	
+     flushOutfile(OutFile);
 }
 
 
@@ -3023,6 +3105,7 @@ int writeOutfile_singleInGroup(bool t_isMoreOutput,
                 }
         }
   }
+  flushOutfile(t_OutFile_singleInGroup);
   return(numofUR);
 
 }
@@ -3040,6 +3123,7 @@ void copy_singleInGroup(){
   {
     OutFile_singleInGroup << str << "\n"; 	
   }
+  flushOutfile(OutFile_singleInGroup);
   ini_file.close();
 }
 

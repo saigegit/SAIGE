@@ -402,7 +402,7 @@ Get_Variance_Ratio<-function(varianceRatioFile, cateVarRatioMinMACVecExclude, ca
 	    }else{    
 		ratioVec_sparse = c(-1)
 	    	if(isSparseGRM){
-			stop("sparse GRM is specified but the variance ratio for sparse GRM was not estimatedin Step 1. Pleae remove --sparseGRMFile and --sparseGRMSampleIDFile\n")
+			stop("A sparse GRM is specified (--sparseGRMFile), but the variance ratio file has no ratio for the sparse GRM. Please estimate the variance ratios again: re-run the same step 1 command (same --outputPrefix) with a PLINK file, --sparseGRMFile, --sparseGRMSampleIDFile and these options: --skipModelFitting=TRUE --skipVarianceRatioEstimation=FALSE --useSparseGRMforVarRatio=TRUE --IsOverwriteVarianceRatioFile=TRUE. The null model is not fitted again. To test without the sparse GRM instead, remove --sparseGRMFile and --sparseGRMSampleIDFile.\n")
 		}	
 	    }
 	    ratioVec_null = varRatioData[which(varRatioData[,2] == "null"),1]

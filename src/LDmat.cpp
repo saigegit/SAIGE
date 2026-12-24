@@ -187,6 +187,10 @@ void LDmatRegionInCPP(
 
 
 
+    if(!isReadMarker && t_genoType == "vcf"){   // listed variants that are not in the file are skipped by the reader
+      std::cout << "Set " << regionName << ": " << q0 - i << " of " << q0 << " listed variants are not in the genotype file." << std::endl;
+      break;
+    }
     if(!isReadMarker){
       std::cout << "ERROR: Reading " <<  i << "th marker failed." << std::endl;
       break;

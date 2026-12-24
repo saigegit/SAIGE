@@ -192,18 +192,16 @@ void PlinkClass::getOneMarker(uint64_t & t_gIndex_prev,
   }
  
   uint64_t posSeek;
- if(t_gIndex > 0){
-    if(t_gIndex_prev == 0){ //if it is the first element
+ if(t_gIndex == 0 || t_gIndex_prev == 0){ // absolute position: also for the first marker of the file, which can be read after others
 	  posSeek = 3 + m_numBytesofEachMarker0 * t_gIndex;
 	  fseek(m_fin, posSeek, SEEK_SET);
 	  //m_ibedFile.seekg(posSeek, ios_base::beg);
-     }else{
+ }else{
 	  posSeek = m_numBytesofEachMarker0 * (t_gIndex-t_gIndex_prev-1);
 	  if(posSeek > 0){
 		//m_ibedFile.seekg(posSeek, ios_base::cur);
 	  	fseek(m_fin, posSeek, SEEK_CUR);
 	  }
-   }
   }
   /*
   uint64_t posSeek = 3 + m_numBytesofEachMarker0 * t_gIndex;

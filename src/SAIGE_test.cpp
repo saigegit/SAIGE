@@ -171,7 +171,7 @@ void SAIGEClass::scoreTest(arma::vec & t_GVec,
       //t_P2Vec = arma::spsolve(m_SigmaMat_sp, t_gtilde);
       //double var2m_test = dot(t_P2Vec , t_gtilde);
       //std::cout << "var2m_test " << var2m_test << std::endl;
-      t_P2Vec = getPCG1ofSigmaAndGtilde(t_gtilde, 100, 0.02); 
+      t_P2Vec = solveSigmaGtilde(t_gtilde, t_GVec); 
       var2m = dot(t_P2Vec , t_gtilde);
       //std::cout << "var2m " << var2m << std::endl;
       if(m_isVarPsadj){
@@ -710,7 +710,7 @@ if(!t_isER){
     std::cout << "m_n_case " << m_n_case << std::endl;
         iIndex.print("iIndex");
 */	
-    double pval_ER =  SKATExactBin_Work(Z_er, res_er, pi1_er, m_n_case, iIndex, iIndexComVec, resout_er, 2e+6, 1e+4, 1e-6, 1);
+    double pval_ER =  SKATExactBin_Work(Z_er, res_er, pi1_er, m_n_case, iIndex, iIndexComVec, resout_er, 2e+6, 1e+4, 1e-6, 1, m_testName);
     char pValueBuf_ER[100];
     sprintf(pValueBuf_ER, "%.6E", pval_ER);
     std::string buffAsStdStr_ER = pValueBuf_ER;
@@ -913,7 +913,7 @@ if(!t_isER){
       }else{
         //arma::sp_mat m_SigmaMat_sp = gen_sp_SigmaMat();
         //t_P2Vec = arma::spsolve(m_SigmaMat_sp, t_gtilde);
-	t_P2Vec = getPCG1ofSigmaAndGtilde(t_gtilde, 100, 0.02);
+	t_P2Vec = solveSigmaGtilde(t_gtilde, t_GVec);
       }
     }
 }
@@ -1183,6 +1183,18 @@ void SAIGEClass::set_flagSparseGRM_cur(bool t_flagSparseGRM_cur){
 
 void SAIGEClass::set_isnoadjCov_cur(bool t_isnoadjCov_cur){
         m_isnoadjCov_cur = t_isnoadjCov_cur;
+}
+
+// Solve Sigma x = t_gtilde (t_GVec adjusted for the covariates). The solver stops at an absolute squared residual of 0.02.
+// This suits genotypes, but with small weights from the group file the whole vector can be below it: x, and so the variance,
+// would be 0. Such a vector is therefore divided by its largest value, and the solution is multiplied by it.
+arma::vec SAIGEClass::solveSigmaGtilde(arma::vec & t_gtilde, const arma::vec & t_GVec) {
+    double scale = m_isGroupWeighted ? arma::abs(t_GVec).max() : 1;
+    if(scale == 1 || !(scale > 0)){
+      return getPCG1ofSigmaAndGtilde(t_gtilde, 100, 0.02);
+    }
+    arma::vec gtilde_scaled = t_gtilde / scale;
+    return scale * getPCG1ofSigmaAndGtilde(gtilde_scaled, 100, 0.02);
 }
 
 arma::vec SAIGEClass::getPCG1ofSigmaAndGtilde(arma::vec& bVec, int maxiterPCG, double tolPCG) {

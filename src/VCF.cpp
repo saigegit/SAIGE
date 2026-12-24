@@ -122,6 +122,18 @@ namespace VCF {
 	//std::cout << "isEndFile " << isEndFile << std::endl;	
   }
 
+  int VcfClass::next_listed_variant(std::vector<bool> & t_isRead)
+  {
+	for(; !check_iterator_end(); ++m_it_){
+		std::size_t index = m_it_.site_index();
+		if(index < t_isRead.size() && !t_isRead[index]){
+			t_isRead[index] = true;
+			return(index);
+		}
+	}
+	return(-1);
+  }
+
   void VcfClass::setPosSampleInVcf(std::vector<std::string> & t_SampleInModel)
   {
      std::cout << "Setting position of samples in VCF files...." << std::endl;

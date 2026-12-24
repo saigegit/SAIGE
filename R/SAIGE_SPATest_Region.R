@@ -127,7 +127,8 @@ SAIGE.Region = function(mu,
                         chrom,
                         is_fastTest,
                         pval_cutoff_for_fastTest,
-                        is_output_moreDetails) {
+                        is_output_moreDetails,
+                        weights.beta) {
 
     if(genoType == "bgen"){
         print("chrom")
@@ -330,37 +331,42 @@ SAIGE.Region = function(mu,
       annolistsub = region$annoVec
       regionName = names(RegionList)[mth]
       i = i + 1
+      if (genoType == "vcf" & !is.null(region$SNP) & length(annolistsub) > 0) {
+        SNP = region$SNP
+        SNPlist = paste(c(regionName, SNP), collapse = "\t")
+        if (length(SNP) == 1) {
+          fakem = strsplit(SNP, split = ":")[[1]]
+          fakemb = paste(c(fakem[1], as.numeric(fakem[2]) + 2, "N", "N"), collapse =
+                           ":")
+          SNPlisttemp = paste(c(SNPlist, fakemb), collapse = "\t")
+          set_iterator_inVcf(SNPlisttemp, chrom1, 1, 250000000)
+        } else {
+          set_iterator_inVcf(SNPlist, chrom1, 1, 250000000)
+        }
+        
+        isVcfEnd =  check_Vcf_end()
+        if (!isVcfEnd) {
+          region$genoIndex = rep("0", length(SNP))
+          region$genoIndex_prev = rep("0", length(SNP))
+        } else {
+          warning("No markers in region ",
+                  regionName,
+                  " are found in the VCF file")
+          # Handle it as an empty region. Do not use `next`: if this is the last region of the chunk, the results of
+          # the chunk must still be written below.
+          region$SNP = NULL
+        }
+      }
       if (!is.null(region$SNP) & length(annolistsub) > 0) {
         SNP = region$SNP
-        if (genoType == "vcf") {
-          SNPlist = paste(c(regionName, SNP), collapse = "\t")
-          if (length(SNP) == 1) {
-            fakem = strsplit(SNP, split = ":")[[1]]
-            fakemb = paste(c(fakem[1], as.numeric(fakem[2]) + 2, "N", "N"), collapse =
-                             ":")
-            SNPlisttemp = paste(c(SNPlist, fakemb), collapse = "\t")
-            set_iterator_inVcf(SNPlisttemp, chrom1, 1, 250000000)
-          } else {
-            set_iterator_inVcf(SNPlist, chrom1, 1, 250000000)
-          }
-          
-          isVcfEnd =  check_Vcf_end()
-          if (!isVcfEnd) {
-            region$genoIndex = rep("0", length(SNP))
-            region$genoIndex_prev = rep("0", length(SNP))
-          } else {
-            warning("No markers in region ",
-                    regionName,
-                    " are found in the VCF file")
-            next
-          }
-        }
         
         if (is_no_weight_in_groupTest) {
           WEIGHT = rep(1, length(SNP))
         } else {
           WEIGHT = as.numeric(region$WEIGHT)
         }
+        # All weights of the set in the group file are 0: its masks are skipped. Without weights in the group file, WEIGHT is empty
+        isAllWeight0 = length(WEIGHT) > 0 & isTRUE(all(WEIGHT == 0))
         
         annoIndicatorMat = region$annoIndicatorMat
         
@@ -470,6 +476,15 @@ SAIGE.Region = function(mu,
         
         #print("time_mainRegionInCPP")
         #print(time_mainRegionInCPP)
+        # The results are in the order in which the variants were read. For VCF, BCF and SAV this can differ from the order in the
+        # group file, and listed variants that are not in the file are left out: they are put at the end here.
+        readOrder = seq_along(SNP)
+        if (!is.null(outList$rowOfVariant)) {
+          readOrder = c(outList$rowOfVariant, setdiff(readOrder, outList$rowOfVariant))
+          nAnnoRead = sum(colSums(annoIndicatorMat[outList$rowOfVariant, , drop = F]) > 0)
+        } else {
+          nAnnoRead = length(annolistsub)
+        }
         if (!is_fastTest) {
           rm(region)
         }
@@ -483,8 +498,8 @@ SAIGE.Region = function(mu,
           outList$pvalVec = pvalVec_new  ##log of p-values
           noNAIndices = which(!is.na(outList$pvalVec))
           
-          if (sum(WEIGHT) > 0) {
-            AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
+          if (sum(WEIGHT) > 0 | isAllWeight0) {
+            AnnoWeights = c(WEIGHT[readOrder], rep(1, outList$numofUR))
           }
         }
         
@@ -530,11 +545,11 @@ SAIGE.Region = function(mu,
             MAFVec = outList$MAFVec[noNAIndices]
             #AnnoWeights = dbeta(MAFVec,1,25)
             
-            if (sum(WEIGHT) > 0) {
+            if (sum(WEIGHT) > 0 | isAllWeight0) {
               #AnnoWeights = AnnoWeights[varTestedIndices]
               AnnoWeights = AnnoWeights[noNAIndices]
             } else {
-              AnnoWeights = dbeta(MAFVec, 1, 25)
+              AnnoWeights = dbeta(MAFVec, weights.beta[1], weights.beta[2])
             }
             weightMat = AnnoWeights %*% t(AnnoWeights)
             
@@ -566,6 +581,10 @@ SAIGE.Region = function(mu,
 		
 
                   tempPos = which(annoMAFIndicatorMat[, jm] == 1)
+                  # Weights from the group file: a mask whose tested markers all have weight 0 is empty, as without any variant
+                  if (isTRUE(all(AnnoWeights[tempPos] == 0))) {
+                    tempPos = integer(0)
+                  }
                   if (length(tempPos) > 0) {
                     isPolyRegion = TRUE
                     annoMAFIndVec = c(annoMAFIndVec, jm)
@@ -675,7 +694,7 @@ SAIGE.Region = function(mu,
               pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
             }
             
-            if (length(annolistsub) > 1 | length(maxMAFlist) > 1) {
+            if ((nAnnoRead > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
               cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
               if (regionTestType != "BURDEN") {
                 #print(pval.Region$Pvalue)
@@ -801,8 +820,8 @@ SAIGE.Region = function(mu,
                   noNAIndices = which(!is.na(outList$pvalVec))
                   #print(noNAIndices)
                   annoMAFIndicatorMat = outList$annoMAFIndicatorMat
-                  if (sum(WEIGHT) > 0) {
-                    AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
+                  if (sum(WEIGHT) > 0 | isAllWeight0) {
+                    AnnoWeights = c(WEIGHT[readOrder], rep(1, outList$numofUR))
                   }
                 }
                 
@@ -839,11 +858,11 @@ SAIGE.Region = function(mu,
                 MAFVec = outList$MAFVec[noNAIndices]
                 #AnnoWeights = dbeta(MAFVec,1,25)
                 
-                if (sum(WEIGHT) > 0) {
+                if (sum(WEIGHT) > 0 | isAllWeight0) {
                   #AnnoWeights = AnnoWeights[varTestedIndices]
                   AnnoWeights = AnnoWeights[noNAIndices]
                 } else {
-                  AnnoWeights = dbeta(MAFVec, 1, 25)
+                  AnnoWeights = dbeta(MAFVec, weights.beta[1], weights.beta[2])
                 }
                 weightMat = AnnoWeights %*% t(AnnoWeights)
                 
@@ -873,6 +892,10 @@ SAIGE.Region = function(mu,
                     maxMAFName = maxMAFlist[m]
                     if (m <= maxMAF0) {
                       tempPos = which(annoMAFIndicatorMat[, jm] == 1)
+                      # Weights from the group file: a mask whose tested markers all have weight 0 is empty, as without any variant
+                      if (isTRUE(all(AnnoWeights[tempPos] == 0))) {
+                        tempPos = integer(0)
+                      }
                       if (length(tempPos) > 0) {
                         isPolyRegion = TRUE
                         annoMAFIndVec = c(annoMAFIndVec, jm)
@@ -978,7 +1001,7 @@ SAIGE.Region = function(mu,
                   pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
                 }
                 
-                if (length(annolistsub) > 1 | length(maxMAFlist) > 1) {
+                if ((nAnnoRead > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
                   cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
                   if (regionTestType != "BURDEN") {
                     cctpval = get_CCT_pvalue(pval.Region$Pvalue)
@@ -1054,7 +1077,7 @@ SAIGE.Region = function(mu,
                     markerind_b = which(marker_rare_pos %in% tempPos)
                     if (length(markerind_b) > 0) {
                       markerind = marker_rare_pos[markerind_b]
-                      SNPlist_rare = paste(SNP[markerind], collapse = ",")
+                      SNPlist_rare = paste(SNP[readOrder[markerind]], collapse = ",")
                     } else {
                       SNPlist_rare = ""
                     }
@@ -1065,7 +1088,7 @@ SAIGE.Region = function(mu,
                     markerind_UR_b = which(marker_ultrarare_pos %in% tempPos)
                     if (length(markerind_UR_b) > 0) {
                       markerindUR = marker_ultrarare_pos[markerind_UR_b]
-                      SNPlist_Ultra_rare = paste(SNP[markerindUR], collapse = ",")
+                      SNPlist_Ultra_rare = paste(SNP[readOrder[markerindUR]], collapse = ",")
                     } else {
                       SNPlist_Ultra_rare = ""
                     }
@@ -1119,7 +1142,7 @@ SAIGE.Region = function(mu,
           
           rm(outList)
           rm(pval.Region)
-          if (regionTestType != "BURDEN") {
+          if (exists("resultDF", inherits = FALSE)) {
             rm(resultDF)
           }
           gc()
@@ -1144,7 +1167,8 @@ SAIGE.Region = function(mu,
         #cat("n1 is ", n1, "\n")
         #cat("n2 is ", n2, "\n")
         if (regionTestType != "BURDEN") {
-          if (Start) {
+          # also start the file if all regions of the earlier chunks were empty
+          if (Start | file.size(OutputFile) == 0) {
             if (!is.null(pval.Region.all)) {
               fwrite(
                 pval.Region.all,
@@ -1532,7 +1556,7 @@ SAIGE.getRegionList_new = function(marker_group_line,
         }
         
         if (nline_per_gene != 3) {
-          WEIGHT = c(0)
+          WEIGHT = numeric(0)  # no weights in the group file
         }
         
         if (!is.null(markerInfo)) {
