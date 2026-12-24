@@ -120,6 +120,8 @@ public:
       merged_regions_ = src.merged_regions_;
       region_offset_ = src.region_offset_;
       variant_ = src.variant_;
+      n_removed_sites_ = src.n_removed_sites_;
+      site_index_ = src.site_index_;
       use_sites_ = src.use_sites_;
     }
 
@@ -137,6 +139,8 @@ public:
       merged_regions_ = std::move(src.merged_regions_);
       region_offset_ = src.region_offset_;
       variant_ = std::move(src.variant_);
+      n_removed_sites_ = src.n_removed_sites_;
+      site_index_ = src.site_index_;
       use_sites_ = src.use_sites_;
     }
 
@@ -212,6 +216,11 @@ public:
   const std::list<savvy::site_info>& sites() const
   { return sites_; }
 
+  // Position (from 0) of the current variant in the list of sites given to the constructor. Listed sites that are not in the
+  // file are skipped, and alleles at one position can be listed in another order, so this is not the count of variants read.
+  std::size_t site_index() const
+  { return site_index_; }
+
 private:
   void init()
   {
@@ -241,18 +250,19 @@ private:
         {
           if (sites_.front().position() >= variant_.position() || sites_.front().chromosome() != variant_.chromosome())
             break;
-          sites_.pop_front();
+          remove_first_site();
         }
 
         if (sites_.empty() || sites_.front().chromosome() != variant_.chromosome())
           break;
 
-        for (auto sites_it = sites_.begin(); sites_it != sites_.end() && sites_.front().position() == sites_it->position(); ++sites_it)
+        for (const std::string& a : variant_.alts())
         {
-          if (sites_it->alts().empty()) continue;
-
-          for (const std::string& a : variant_.alts())
+          std::size_t index = n_removed_sites_;
+          for (auto sites_it = sites_.begin(); sites_it != sites_.end() && sites_.front().position() == sites_it->position(); ++sites_it, ++index)
           {
+            if (sites_it->alts().empty()) continue;
+
 //              std::string target_id = sites_it->chromosome() + ":" + std::to_string(sites_it->position()) + "_" + sites_it->ref() + "/" + sites_it->alts()[0];
 //              std::string current_id = variant_.chromosome() + ":" + std::to_string(variant_.position()) + "_" + variant_.ref() + "/" + a;
             if (
@@ -261,6 +271,7 @@ private:
               sites_it->ref() == variant_.ref() &&
               sites_it->alts()[0] == a)
             {
+              site_index_ = index;
               return;
             }
           }
@@ -272,11 +283,17 @@ private:
       {
         rdr_->reset_bounds(merged_regions_[region_offset_]);
         while (sites_.size() && sites_.front().chromosome() != merged_regions_[region_offset_].chromosome())
-          sites_.pop_front();
+          remove_first_site();
       }
     }
 
     rdr_ = nullptr;
+  }
+
+  void remove_first_site()
+  {
+    sites_.pop_front();
+    ++n_removed_sites_;
   }
 
   std::string join_vector_to_string(const std::vector<std::string>& vec, std::string delim)
@@ -299,6 +316,8 @@ private:
   std::size_t region_offset_;
   value_type variant_;
   bool use_sites_;
+  std::size_t n_removed_sites_ = 0;  // number of sites already removed from the front of sites_
+  std::size_t site_index_ = 0;
 };
 
 #endif // VARIANT_GROUP_ITERATOR_HPP

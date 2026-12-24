@@ -476,6 +476,15 @@ SAIGE.Region = function(mu,
         
         #print("time_mainRegionInCPP")
         #print(time_mainRegionInCPP)
+        # The results are in the order in which the variants were read. For VCF, BCF and SAV this can differ from the order in the
+        # group file, and listed variants that are not in the file are left out: they are put at the end here.
+        readOrder = seq_along(SNP)
+        if (!is.null(outList$rowOfVariant)) {
+          readOrder = c(outList$rowOfVariant, setdiff(readOrder, outList$rowOfVariant))
+          nAnnoRead = sum(colSums(annoIndicatorMat[outList$rowOfVariant, , drop = F]) > 0)
+        } else {
+          nAnnoRead = length(annolistsub)
+        }
         if (!is_fastTest) {
           rm(region)
         }
@@ -490,7 +499,7 @@ SAIGE.Region = function(mu,
           noNAIndices = which(!is.na(outList$pvalVec))
           
           if (sum(WEIGHT) > 0 | isAllWeight0) {
-            AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
+            AnnoWeights = c(WEIGHT[readOrder], rep(1, outList$numofUR))
           }
         }
         
@@ -685,7 +694,7 @@ SAIGE.Region = function(mu,
               pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
             }
             
-            if ((length(annolistsub) > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
+            if ((nAnnoRead > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
               cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
               if (regionTestType != "BURDEN") {
                 #print(pval.Region$Pvalue)
@@ -812,7 +821,7 @@ SAIGE.Region = function(mu,
                   #print(noNAIndices)
                   annoMAFIndicatorMat = outList$annoMAFIndicatorMat
                   if (sum(WEIGHT) > 0 | isAllWeight0) {
-                    AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
+                    AnnoWeights = c(WEIGHT[readOrder], rep(1, outList$numofUR))
                   }
                 }
                 
@@ -992,7 +1001,7 @@ SAIGE.Region = function(mu,
                   pval.Region$Number_ultra_rare = outList$NumUltraRare_GroupVec[annoMAFIndVec]
                 }
                 
-                if ((length(annolistsub) > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
+                if ((nAnnoRead > 1 | length(maxMAFlist) > 1) & !is.null(pval.Region)) {
                   cctpval_Burden = get_CCT_pvalue(pval.Region$Pvalue_Burden)
                   if (regionTestType != "BURDEN") {
                     cctpval = get_CCT_pvalue(pval.Region$Pvalue)
@@ -1068,7 +1077,7 @@ SAIGE.Region = function(mu,
                     markerind_b = which(marker_rare_pos %in% tempPos)
                     if (length(markerind_b) > 0) {
                       markerind = marker_rare_pos[markerind_b]
-                      SNPlist_rare = paste(SNP[markerind], collapse = ",")
+                      SNPlist_rare = paste(SNP[readOrder[markerind]], collapse = ",")
                     } else {
                       SNPlist_rare = ""
                     }
@@ -1079,7 +1088,7 @@ SAIGE.Region = function(mu,
                     markerind_UR_b = which(marker_ultrarare_pos %in% tempPos)
                     if (length(markerind_UR_b) > 0) {
                       markerindUR = marker_ultrarare_pos[markerind_UR_b]
-                      SNPlist_Ultra_rare = paste(SNP[markerindUR], collapse = ",")
+                      SNPlist_Ultra_rare = paste(SNP[readOrder[markerindUR]], collapse = ",")
                     } else {
                       SNPlist_Ultra_rare = ""
                     }

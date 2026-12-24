@@ -1072,11 +1072,14 @@ Rcpp::List mainRegionInCPP(
   unsigned int q0 = t_genoIndex.size();                 // number of markers (before QC) in one region
   if(t_weight.n_elem == q0){   // empty if there are no weights in the group file
      isWeightCustomized = true;	
-     bool all_ones = arma::all(t_weight == 1.0);
-     if(all_ones){
-	isEqualWeights = true;
-     }
+     isEqualWeights = true;     // set to false below if a variant that is read has another weight than 1
   }
+
+  // Row of each variant in the list of the set (annoIndicatorMat, t_weight). It is the count of variants read (i), except for
+  // VCF, BCF and SAV: there, listed variants that are not in the file are only noticed here, and alleles at one position can
+  // be listed in another order than in the file. All results are in the order of the file.
+  std::vector<bool> isListedVariantRead(q0, false);
+  std::vector<unsigned int> rowOfVariant;
 
   unsigned int q_anno = annoIndicatorMat.n_cols;
   unsigned int q_maf = maxMAFVec.n_elem;
@@ -1222,6 +1225,17 @@ Rcpp::List mainRegionInCPP(
   // cycle for q0 markers
   for(unsigned int i = 0; i < q0; i++)
   {
+    unsigned int row = i;
+    if(t_genoType == "vcf"){
+      int next_row = ptr_gVCFobj->next_listed_variant(isListedVariantRead);
+      if(next_row < 0){
+        std::cout << "Set " << regionName << ": " << q0 - i << " of " << q0 << " listed variants are not in the genotype file." << std::endl;
+        break;
+      }
+      row = next_row;
+      rowOfVariant.push_back(row + 1);   // from 1, for R
+    }
+
     // marker-level information
     double altFreq, altCounts, missingRate, imputeInfo;
     std::vector<uint32_t> indexForMissing;
@@ -1273,6 +1287,7 @@ Rcpp::List mainRegionInCPP(
     std::string pds = std::to_string(pd);
     std::string info = chr+":"+std::to_string(pd)+":"+ref+":"+alt;
     ptr_gSAIGEobj->m_testName = "variant " + info;
+    if(isWeightCustomized && t_weight(row) != 1.0) isEqualWeights = false;
 
     double MAF = std::min(altFreq, 1 - altFreq);
     double w0;
@@ -1301,7 +1316,7 @@ Rcpp::List mainRegionInCPP(
    }else{ 
 
     if(isWeightCustomized){
-        w0 = t_weight(i);
+        w0 = t_weight(row);
     }else{
         w0 = boost::math::pdf(beta_dist, MAF);
     }
@@ -1393,7 +1408,7 @@ Rcpp::List mainRegionInCPP(
       MAFIndicatorVec.elem( find(maxMAFVec >= MAF) ).ones();	
       annoMAFIndicatorVec.zeros();
       for(unsigned int j = 0; j < q_anno; j++){
-        if(annoIndicatorMat(i,j) == 1){
+        if(annoIndicatorMat(row,j) == 1){
 		maxMAFperAnno(j) = std::max(maxMAFperAnno(j), MAF);
 		for(unsigned int m = 0; m < q_maf; m++){
 			if(MAFIndicatorVec(m) == 1){
@@ -1471,7 +1486,7 @@ Rcpp::List mainRegionInCPP(
       MAFIndicatorVec.elem( find(maxMAFVec >= MAF) ).ones();
       annoMAFIndicatorVec.zeros();
       for(unsigned int j = 0; j < q_anno; j++){
-        if(annoIndicatorMat(i,j) == 1){
+        if(annoIndicatorMat(row,j) == 1){
 		maxMAFperAnno(j) = std::max(maxMAFperAnno(j), MAF);
 		for(unsigned int m = 0; m < q_maf; m++){
                         if(MAFIndicatorVec(m) == 1){
@@ -1485,7 +1500,7 @@ Rcpp::List mainRegionInCPP(
 				}else{
 
                                   for(unsigned int k = 0; k < nNonZero; k++){
-					genoURMat(indexNonZeroVec_arma(k), jm) = std::max(genoURMat(indexNonZeroVec_arma(k), jm) , t_weight(i) * (GVec(indexNonZeroVec_arma(k))));
+					genoURMat(indexNonZeroVec_arma(k), jm) = std::max(genoURMat(indexNonZeroVec_arma(k), jm) , t_weight(row) * (GVec(indexNonZeroVec_arma(k))));
 					genoURMat_noweights(indexNonZeroVec_arma(k), jm) = std::max(genoURMat_noweights(indexNonZeroVec_arma(k), jm) , (GVec(indexNonZeroVec_arma(k))));
 					//weightURMat_cnt(indexNonZeroVec_arma(k), jm) = weightURMat_cnt(indexNonZeroVec_arma(k), jm) + 1;
 				  }
@@ -2218,6 +2233,7 @@ OutList.push_back(iswriteOutput, "iswriteOutput");
 
   OutList.push_back(NumRare_GroupVec, "NumRare_GroupVec");
   OutList.push_back(NumUltraRare_GroupVec, "NumUltraRare_GroupVec");
+  if(t_genoType == "vcf") OutList.push_back(rowOfVariant, "rowOfVariant");
 
 
  if(t_regionTestType != "BURDEN" || t_isOutputMarkerList){
