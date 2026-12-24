@@ -365,6 +365,8 @@ SAIGE.Region = function(mu,
         } else {
           WEIGHT = as.numeric(region$WEIGHT)
         }
+        # All weights of the set in the group file are 0: its masks are skipped. Without weights in the group file, WEIGHT is empty
+        isAllWeight0 = length(WEIGHT) > 0 & isTRUE(all(WEIGHT == 0))
         
         annoIndicatorMat = region$annoIndicatorMat
         
@@ -487,7 +489,7 @@ SAIGE.Region = function(mu,
           outList$pvalVec = pvalVec_new  ##log of p-values
           noNAIndices = which(!is.na(outList$pvalVec))
           
-          if (sum(WEIGHT) > 0) {
+          if (sum(WEIGHT) > 0 | isAllWeight0) {
             AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
           }
         }
@@ -534,7 +536,7 @@ SAIGE.Region = function(mu,
             MAFVec = outList$MAFVec[noNAIndices]
             #AnnoWeights = dbeta(MAFVec,1,25)
             
-            if (sum(WEIGHT) > 0) {
+            if (sum(WEIGHT) > 0 | isAllWeight0) {
               #AnnoWeights = AnnoWeights[varTestedIndices]
               AnnoWeights = AnnoWeights[noNAIndices]
             } else {
@@ -809,7 +811,7 @@ SAIGE.Region = function(mu,
                   noNAIndices = which(!is.na(outList$pvalVec))
                   #print(noNAIndices)
                   annoMAFIndicatorMat = outList$annoMAFIndicatorMat
-                  if (sum(WEIGHT) > 0) {
+                  if (sum(WEIGHT) > 0 | isAllWeight0) {
                     AnnoWeights = c(WEIGHT, rep(1, outList$numofUR))
                   }
                 }
@@ -847,7 +849,7 @@ SAIGE.Region = function(mu,
                 MAFVec = outList$MAFVec[noNAIndices]
                 #AnnoWeights = dbeta(MAFVec,1,25)
                 
-                if (sum(WEIGHT) > 0) {
+                if (sum(WEIGHT) > 0 | isAllWeight0) {
                   #AnnoWeights = AnnoWeights[varTestedIndices]
                   AnnoWeights = AnnoWeights[noNAIndices]
                 } else {
@@ -1131,7 +1133,7 @@ SAIGE.Region = function(mu,
           
           rm(outList)
           rm(pval.Region)
-          if (regionTestType != "BURDEN") {
+          if (exists("resultDF", inherits = FALSE)) {
             rm(resultDF)
           }
           gc()
@@ -1545,7 +1547,7 @@ SAIGE.getRegionList_new = function(marker_group_line,
         }
         
         if (nline_per_gene != 3) {
-          WEIGHT = c(0)
+          WEIGHT = numeric(0)  # no weights in the group file
         }
         
         if (!is.null(markerInfo)) {

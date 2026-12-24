@@ -56,6 +56,7 @@ class SAIGEClass
       bool m_isnoadjCov_cur;
       double m_pval_cutoff_for_fastTest; 
       std::string m_testName;   // variant or set being tested, for error messages
+      bool m_isGroupWeighted = false;   // the tested vector contains weights from the group file, see solveSigmaGtilde()
       double m_SPA_Cutoff;
       //arma::umat m_locationMat;
       //arma::vec m_valueVec;
@@ -259,6 +260,7 @@ void scoreTestFast_noadjCov(arma::vec & t_GVec,
      void assignSingleVarianceRatio(bool issparseforVR, bool isnoXadj);
 
      arma::vec getPCG1ofSigmaAndGtilde(arma::vec& bVec, int maxiterPCG, double tolPCG);
+     arma::vec solveSigmaGtilde(arma::vec & t_gtilde, const arma::vec & t_GVec);
 
 };
 }

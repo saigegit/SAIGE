@@ -1070,7 +1070,7 @@ Rcpp::List mainRegionInCPP(
   bool isWeightCustomized = false;
   bool isEqualWeights = false;
   unsigned int q0 = t_genoIndex.size();                 // number of markers (before QC) in one region
-  if(!(t_weight.is_zero()) && t_weight.n_elem == q0){
+  if(t_weight.n_elem == q0){   // empty if there are no weights in the group file
      isWeightCustomized = true;	
      bool all_ones = arma::all(t_weight == 1.0);
      if(all_ones){
@@ -1137,6 +1137,7 @@ Rcpp::List mainRegionInCPP(
   NumRare_GroupVec.zeros();
   arma::vec NumUltraRare_GroupVec(q_anno_maf);
   NumUltraRare_GroupVec.zeros();
+  std::vector<bool> isNonZeroWeight_GroupVec(q_anno_maf, false);   // at least one tested variant with a weight other than 0
   arma::vec gtildeVec;
   double MACgroup, MACcasegroup, MACcontrolgroup, AF_case, AF_ctrl, N_case_hom, N_ctrl_het, N_case_het, N_ctrl_hom;
   uint32_t N_case, N_ctrl, N; 
@@ -1415,6 +1416,7 @@ Rcpp::List mainRegionInCPP(
   //arma::vec timeoutput3ab2 = getTime();
    //      printTime(timeoutput3ab1, timeoutput3ab2, "Unified_getOneMarker 3b2");
 				NumRare_GroupVec(jm) = NumRare_GroupVec(jm) + 1;
+				if(w0 != 0) isNonZeroWeight_GroupVec.at(jm) = true;
 			}
 
 		}	
@@ -1489,6 +1491,7 @@ Rcpp::List mainRegionInCPP(
 				  }
 				}	
 				NumUltraRare_GroupVec(jm) = NumUltraRare_GroupVec(jm) + 1;
+				if(w0 != 0) isNonZeroWeight_GroupVec.at(jm) = true;
 			}
 		}
 	}
@@ -1517,6 +1520,23 @@ Rcpp::List mainRegionInCPP(
 
 } //  for(unsigned int i = 0; i < q0; i++)
 
+  // Masks in which all tested variants have weight 0 in the group file are not tested
+  if(isWeightCustomized){
+    std::string maskList;
+    for(unsigned int j = 0; j < q_anno; j++){
+      for(unsigned int m = 0; m < q_maf; m++){
+        jm = j*q_maf + m;
+        if(NumRare_GroupVec(jm) + NumUltraRare_GroupVec(jm) > 0 && !isNonZeroWeight_GroupVec.at(jm)){
+          std::string str = std::to_string(maxMAFVec.at(m));
+          str.erase ( str.find_last_not_of('0') + 1, std::string::npos );
+          maskList += (maskList.empty() ? "" : ", ") + annoStringVec.at(j) + " (max MAF " + str + ")";
+        }
+      }
+    }
+    if(!maskList.empty()){
+      std::cout << "Set " << regionName << ": the following masks are skipped, because all their weights in the group file are 0: " << maskList << std::endl;
+    }
+  }
 
 
 //the second last chunk
@@ -1645,12 +1665,13 @@ if(t_regionTestType != "BURDEN" || t_isSingleinGroupTest){
             indexZeroVec_arma = arma::conv_to<arma::uvec>::from(indexZeroVec);
             indexNonZeroVec_arma = arma::conv_to<arma::uvec>::from(indexNonZeroVec);
 
-
+	    ptr_gSAIGEobj->m_isGroupWeighted = isWeightedUR;
 	    if(MAC <= g_MACCutoffforER && t_traitType == "binary" && (!isWeightCustomized || isEqualWeights)){	
               ptr_gSAIGEobj->getMarkerPval(genoURVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, true, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, true, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	    }else{
               ptr_gSAIGEobj->getMarkerPval(genoURVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, true, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, false, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	    }
+	    ptr_gSAIGEobj->m_isGroupWeighted = false;
 
             BetaVec.at(i) = Beta* (1 - 2*flip);
             seBetaVec.at(i) = seBeta;
@@ -1939,11 +1960,13 @@ if(t_regionTestType == "BURDEN"){
 
 
 	  //arma::vec timeoutput_getp = getTime();
+	  ptr_gSAIGEobj->m_isGroupWeighted = isWeightCustomized && !isEqualWeights;
 	  if(MAC <= g_MACCutoffforER && t_traitType == "binary" && (!isWeightCustomized || isEqualWeights) ){
           ptr_gSAIGEobj->getMarkerPval(genoSumVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, isregion, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, true, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	  }else{
           ptr_gSAIGEobj->getMarkerPval(genoSumVec, indexNonZeroVec_arma, indexZeroVec_arma, Beta, seBeta, pval, pval_noSPA, altFreq, Tstat, gy, varT, isSPAConverge, gtildeVec, is_gtilde, isregion, P2Vec, isCondition, Beta_c, seBeta_c, pval_c, pval_noSPA_c, Tstat_c, varT_c, G1tilde_P_G2tilde_Vec, is_Firth, is_FirthConverge, false, false, ptr_gSAIGEobj->m_flagSparseGRM_cur);
 	  }	  
+	  ptr_gSAIGEobj->m_isGroupWeighted = false;
 	  //arma::vec timeoutput_getp2 = getTime();
 	  //printTime(timeoutput_getp, timeoutput_getp2, "get p  done");
 	  
@@ -2018,7 +2041,9 @@ if(t_regionTestType == "BURDEN"){
 		}
 	   }
 	
-	   if(iswriteOutput){
+	   // With weights in the group file, a set without any tested mask has no rows (a Cauchy p-value of no p-values is 0.5)
+	   const bool isNoMaskTested = isWeightCustomized && !isEqualWeights && nonMissingPvalVec.n_elem == 0;
+	   if(iswriteOutput && !isNoMaskTested){
 		writeOutfile_BURDEN(regionName,
 			BURDEN_AnnoName_Vec,
 			BURDEN_maxMAFName_Vec,
@@ -2039,7 +2064,7 @@ if(t_regionTestType == "BURDEN"){
 			q_maf,
 			isCondition,
 			t_traitType);
-	   }else{
+	   }else if(!iswriteOutput){
 	     OutList.push_back(iswriteOutput, "iswriteOutput");
 	   }
 
